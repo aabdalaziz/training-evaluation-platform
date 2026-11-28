@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const exists = (p: string) => fs.existsSync(path.join(ROOT, 'public', p));
 
 test('هـ-6: سجلّ الجلسات — البيت (ا) أولًا ثم السوق (ب) · 8 محطّات · الفاتحة 7 آيات · المصحف المعلّم', () => {
-  assert.deepEqual(SESSIONS.map(s => s.slug), ['bayt', 'souq', 'madrasa', 'madrasa2', 'hadiqa', 'hadiqa2', 'masjid', 'masjid2', 'mazraa', 'mazraa2']);
+  assert.deepEqual(SESSIONS.map(s => s.slug), ['bayt', 'souq', 'madrasa', 'madrasa2', 'hadiqa', 'hadiqa2', 'masjid', 'masjid2', 'mazraa', 'mazraa2', 'shukr']);
   assert.equal(DEFAULT_SESSION.slug, 'bayt');
   assert.equal(getSession('souq')?.meta.letter, 'ب'); assert.equal(getSession('bayt')?.meta.letter, 'ا');
   assert.equal(getSession('bayt')?.meta.value, 'النظام'); assert.equal(getSession('souq')?.meta.value, 'الأمانة');
@@ -49,7 +49,7 @@ for (const S of SESSIONS) {
     assert.equal(S.vocab.length, 4); assert.equal(new Set(S.vocab.map(v => v.key)).size, 4);
     assert.ok(S.storyChoice.after >= 2 && S.storyChoice.after <= 6); // المسجد: الخيار بعد اللوحة 2 (لحظة الأذان) باعتماد المالك assert.equal(S.storyChoice.options.length, 2);
     assert.equal(S.hadith.options.filter(o => o.good).length, 1);
-    assert.ok(S.quran.newKidsAyat === 3 || (S.quran.newKidsAyat === 2 && (S.quran.surah?.num === 113 || S.quran.surah?.num === 112)), 'آيات جديدة 3 (أو 2 للفلق أ/الإخلاص أ)');
+    assert.ok(S.quran.newKidsAyat === 3 || (S.quran.newKidsAyat === 2 && (S.quran.surah?.num === 113 || S.quran.surah?.num === 112)) || (S.quran.surahs && S.quran.surahs.length >= 2 && S.quran.newKidsAyat === S.quran.surahs[0].ayat.length), 'آيات جديدة 3 (أو 2 للفلق أ/الإخلاص أ، أو السورة الأولى كاملة في المراجعة)');
     assert.equal(S.harf.words.length, 4); assert.equal(S.harf.harakat.items.length, 3);
     const keys = new Set(S.vocab.map(v => v.key));
     const G0 = S.games[0];
@@ -78,6 +78,8 @@ for (const S of SESSIONS) {
       ...(S.letter ? [S.letter.audio] : []),
       ...(S.startSfx ? [S.startSfx] : []), ...S.panels.flatMap(p => (p.sfx ? [p.sfx] : [])), ...(S.roles.model ? [S.roles.model.audio] : []),
       ...S.harf.activities.flatMap(a => (a.kind === 'pair' ? [a.prompt.audio, a.fromSound, a.toSound, a.done.audio] : [])),
+      ...S.harf.activities.flatMap(a => (a.kind === 'sort' ? [a.prompt.audio, a.good.audio, a.retry.audio, a.done.audio, ...a.items.map(x => x.audio)] : a.kind === 'trace' && a.prompt ? [a.prompt.audio] : [])),
+      ...(S.talk ? [...S.talk.turns.flatMap(t => [t.q.audio, t.yes.audio, t.model.audio, ...(t.alt ? [t.alt.reply.audio] : [])]), S.talk.final.audio] : []),
       ...(S.nasheed ? [...S.nasheed.lines.map(l => l.audio), ...S.nasheed.options.map(o => o.audio), S.nasheed.intro.audio, S.nasheed.ask.audio, S.nasheed.good.audio, S.nasheed.onlyRhyme.audio, S.nasheed.noRhyme.audio, S.nasheed.done.audio] : []),
     ]);
     if (S.letter) assert.ok(exists(S.letter.img), S.letter.img);
@@ -193,7 +195,7 @@ test('هـ-6-ي: نشيد الختام — 5 مقاطع مشتركة + سطر خ
 
 test('هـ-6-ك: الجلسة 10 «المزرعة ب» — الخاء أخت الحاء · ضَعِ النُّقْطَة · نَشيدُ الْجَلْسَة (إيقاع + قافية) · ديوان الطفل', () => {
   const S = getSession('mazraa2')!; assert.ok(S); assert.equal(S.meta.order, 10); assert.equal(S.meta.letter, 'خ'); assert.equal(S.harf.glyph, 'khaa');
-  assert.equal(SESSIONS.length, 10); assert.equal(SESSIONS[9].slug, 'mazraa2');
+  assert.equal(SESSIONS.length, 11); assert.equal(SESSIONS[9].slug, 'mazraa2'); assert.equal(SESSIONS[10].slug, 'shukr');
   // ضَعِ النُّقْطَة: من الحاء إلى الخاء، 3 جولات، صوتان
   const pair = S.harf.activities.find(a => a.kind === 'pair'); assert.ok(pair && pair.kind === 'pair'); assert.equal(pair.from, 'haa'); assert.equal(pair.rounds, 3); assert.equal(pair.toSound, 'h-khaa'); assert.equal(pair.fromSound, 'h-haa');
   // التتبّع 3 ضربات (الثالثة النقطة) · التمييز السمعيّ ح/خ: 3 نعم (خ) و3 لا (ح من الجلسة 9)

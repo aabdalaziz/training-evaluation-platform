@@ -293,6 +293,71 @@ function Pair(p: Ctx & { A: Extract<HarfActivity, { kind: 'pair' }>; onDone: () 
   );
 }
 
+
+/* ───────── 3أ) صُنْدوقُ الْحُروفْ (الأسبوع 6 — المراجعة): بطاقة كلمة → صندوق حرفها الأوّل ───────── */
+function Sort(p: Ctx & { A: Extract<HarfActivity, { kind: 'sort' }>; onDone: () => void }) {
+  const { A } = p;
+  const [i, setI] = useState(0);
+  const [flash, setFlash] = useState<{ g: GlyphKey; ok: boolean } | null>(null);
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const busy = useRef(false);
+  const it = A.items[i];
+  const hearIt = useCallback(() => { if (it) p.play(p.snd(it.audio)); }, [it, p]);
+  useEffect(() => { const t = setTimeout(() => p.play(p.snd(A.prompt.audio), hearIt), 300); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { if (i > 0 && it) { const t = setTimeout(hearIt, 450); return () => clearTimeout(t); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [i]);
+  const pick = (g: GlyphKey) => {
+    if (!it || busy.current) return; busy.current = true;
+    const ok = g === it.box; setFlash({ g, ok });
+    if (ok) {
+      setClosed(c => ({ ...c, [it.w]: true }));
+      p.play(p.snd(A.good.audio), () => { setFlash(null); busy.current = false; if (i + 1 < A.items.length) setI(i + 1); else p.play(p.snd(A.done.audio), () => p.lulu('yasalam', 'cheer', p.onDone, 'cheer')); });
+    } else {
+      p.play(p.snd(A.retry.audio), () => { setFlash(null); busy.current = false; hearIt(); });
+    }
+  };
+  const done = Object.keys(closed).length;
+  return (
+    <div className="ac ac-sort">
+      <p className="by-speech">{done >= A.items.length ? A.done.text : A.prompt.text}</p>
+      <div className="ac-stars" aria-label={`${done} من ${A.items.length}`}>{A.items.map((x, k) => <span key={x.w} className={k < done ? 'on' : ''}>★</span>)}</div>
+      {it && (
+        <button className={`ac-bigcard by-sortcard ${flash ? (flash.ok ? 'ok' : 'no') : ''}`} onClick={hearIt} aria-label="اسمع الكلمة مرّة أخرى">
+          {it.img ? <img src={p.img(it.img)} alt="" /> : <span className="em">{it.emoji}</span>}
+          <b>{it.w}</b><span className="spk">🔊</span>
+        </button>
+      )}
+      <div className="by-boxes" role="group" aria-label="صناديق الحروف">
+        {A.boxes.map(b => {
+          const n = A.items.filter(x => x.box === b.g && closed[x.w]).length;
+          const st = flash && flash.g === b.g ? (flash.ok ? 'ok' : 'no') : '';
+          return (
+            <button key={b.g} className={`by-box ${st} ${n ? 'has' : ''}`} onClick={() => pick(b.g)} aria-label={`صندوق ${b.name}`}>
+              <span className="ch">{b.char}</span><small>{b.name}</small>{n > 0 && <i className="cnt">{n}</i>}
+            </button>
+          );
+        })}
+      </div>
+      <p className="by-muted">اِسْمَعِ الْكَلِمَةْ… ثُمَّ الْمِسْ صُنْدوقَ حَرْفِها الْأَوَّلْ · {done} / {A.items.length}</p>
+    </div>
+  );
+}
+
+/* ───────── 3ج) تتبّع باختيار الحرف (المراجعة): «حَرْفُكَ الْمُفَضَّلْ» ───────── */
+function TraceChoose(p: Ctx & { A: Extract<HarfActivity, { kind: 'trace' }>; onDone: () => void }) {
+  const { A } = p;
+  const [pick, setPick] = useState<number | null>(null);
+  useEffect(() => { if (A.prompt) { const t = setTimeout(() => p.play(p.snd(A.prompt!.audio)), 300); return () => clearTimeout(t); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  if (pick !== null && A.choose) return <Trace key={pick} p={p} strokes={A.choose[pick].strokes} onDone={p.onDone} />;
+  return (
+    <div className="ac ac-choose">
+      <p className="by-speech">{A.prompt?.text ?? 'اِخْتَرْ حَرْفًا… ثُمَّ ارْسُمْهُ بِإِصْبَعِكْ!'}</p>
+      <div className="by-boxes">
+        {(A.choose ?? []).map((c, k) => <button key={c.g} className="by-box pickable" onClick={() => setPick(k)} aria-label={c.name}><Glyph g={c.g} small /><small>{c.name}</small></button>)}
+      </div>
+    </div>
+  );
+}
+
 /* ───────── 3ب) نَشيدُ الْجَلْسَة 🎶 — إيقاع ثمّ قافية (NASHEED-JALSA-PROPOSAL.md) ───────── */
 const BEATS = ['دُمْ', 'تَكْ', 'تَكْ'];
 function NasheedStation(p: Ctx & { N: Nasheed }) {
@@ -413,14 +478,15 @@ function Story(p: Ctx) {
 }
 
 /* ───────── 3) حَرْف يرسم ───────── */
-function Glyph({ g }: { g: GlyphKey }) {
-  if (g === 'khaa') return <svg viewBox="0 0 200 140" width="220" height="154" aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="106" cy="14" r="9" fill="#E8795C" /></svg>;
-  if (g === 'haa') return <svg viewBox="0 0 200 140" width="220" height="154" aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /></svg>;
-  if (g === 'jeem') return <svg viewBox="0 0 200 140" width="220" height="154" aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="96" cy="102" r="9" fill="#E8795C" /></svg>;
-  if (g === 'thaa') return <svg viewBox="0 0 200 140" width="220" height="154" aria-hidden><path d="M20 70 Q100 130 180 70" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M20 70 L20 40" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="100" cy="18" r="9" fill="#E8795C" /><circle cx="84" cy="44" r="9" fill="#E8795C" /><circle cx="116" cy="44" r="9" fill="#E8795C" /></svg>;
-  if (g === 'taa') return <svg viewBox="0 0 200 140" width="220" height="154" aria-hidden><path d="M20 70 Q100 130 180 70" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M20 70 L20 40" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="86" cy="38" r="9" fill="#E8795C" /><circle cx="114" cy="38" r="9" fill="#E8795C" /></svg>;
-  if (g === 'alif') return <svg viewBox="0 0 200 140" width="220" height="154" aria-hidden><path d="M100 26 L100 126" fill="none" stroke="#3A1F36" strokeWidth="16" strokeLinecap="round" /><text x="100" y="22" textAnchor="middle" fontSize="30" fontWeight="700" fill="#E8795C">ء</text></svg>;
-  return <svg viewBox="0 0 200 140" width="220" height="154" aria-hidden><path d="M20 70 Q100 130 180 70" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M20 70 L20 40" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="100" cy="118" r="9" fill="#E8795C" /></svg>;
+function Glyph({ g, small }: { g: GlyphKey; small?: boolean }) {
+  const W = small ? 88 : 220, Hh = small ? 62 : 154;
+  if (g === 'khaa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="106" cy="14" r="9" fill="#E8795C" /></svg>;
+  if (g === 'haa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /></svg>;
+  if (g === 'jeem') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="96" cy="102" r="9" fill="#E8795C" /></svg>;
+  if (g === 'thaa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M20 70 Q100 130 180 70" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M20 70 L20 40" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="100" cy="18" r="9" fill="#E8795C" /><circle cx="84" cy="44" r="9" fill="#E8795C" /><circle cx="116" cy="44" r="9" fill="#E8795C" /></svg>;
+  if (g === 'taa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M20 70 Q100 130 180 70" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M20 70 L20 40" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="86" cy="38" r="9" fill="#E8795C" /><circle cx="114" cy="38" r="9" fill="#E8795C" /></svg>;
+  if (g === 'alif') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M100 26 L100 126" fill="none" stroke="#3A1F36" strokeWidth="16" strokeLinecap="round" /><text x="100" y="22" textAnchor="middle" fontSize="30" fontWeight="700" fill="#E8795C">ء</text></svg>;
+  return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M20 70 Q100 130 180 70" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M20 70 L20 40" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="100" cy="118" r="9" fill="#E8795C" /></svg>;
 }
 function HarfMorph(p: Ctx & { onDone: () => void }) {
   const { S } = p; const H = S.harf;
@@ -429,13 +495,13 @@ function HarfMorph(p: Ctx & { onDone: () => void }) {
   const [heard, setHeard] = useState<Record<string, boolean>>({});
   useEffect(() => { const t = setTimeout(() => p.play(p.snd(H.intro.audio)), 300); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const allHeard = S.vocab.every(v => heard[v.key]);
-  const letterCls = S.meta.letter === 'ا' ? '[اأإآ]' : S.meta.letter;
+  const letterCls = S.meta.letter === 'ا' ? '[اأإآ]' : S.meta.letter.length > 1 ? `[${S.meta.letter.replace(/[^\u0621-\u064A]/g, '')}أإآ]` : S.meta.letter; // المراجعة: أيّ حرف من السبعة
   const mark = (w: string): [string, string, string] => { const m = w.match(new RegExp(`(${letterCls}[\\u064B-\\u0652]*)`)); if (!m || m.index === undefined) return ['', w.slice(0, 1), w.slice(1)]; return [w.slice(0, m.index), m[1], w.slice(m.index + m[1].length)]; };
   return (
     <>
       <div className="by-harf">
-        <div className="by-letter" onClick={() => p.play(p.snd(H.intro.audio))} role="button" aria-label="اسمع الحرف">
-          <Glyph g={H.glyph} />
+        <div className={`by-letter ${H.glyphs ? 'many' : ''}`} onClick={() => p.play(p.snd(H.intro.audio))} role="button" aria-label="اسمع الحرف">
+          {H.glyphs ? <div className="by-glyphs">{H.glyphs.map(g => <Glyph key={g} g={g} small />)}</div> : <Glyph g={H.glyph} />}
           <b>{H.name}</b>
           <small>{H.hint}</small>
         </div>
@@ -465,7 +531,7 @@ function HarfMorph(p: Ctx & { onDone: () => void }) {
   );
 }
 
-const ACT_NAMES: Record<HarfActivity['kind'], string> = { morph: 'الحرف يتحوّل', trace: 'تتبّع بإصبعك', hear: 'أسمع الصوت', name: 'الحرف في اسمي', color: 'لوّن الحرف', pair: 'ضَعِ النُّقْطَة' };
+const ACT_NAMES: Record<HarfActivity['kind'], string> = { morph: 'الحرف يتحوّل', trace: 'تتبّع بإصبعك', hear: 'أسمع الصوت', name: 'الحرف في اسمي', color: 'لوّن الحرف', pair: 'ضَعِ النُّقْطَة', sort: 'صندوق الحروف' };
 const GAME_NAMES: Record<Game['kind'], string> = { match: 'طابِق', scene: 'في مكانها', memory: 'الذاكرة', missing: 'ماذا اختفى؟', listen: 'اسمع واختر', clap: 'صفّق المقاطع', jump: 'الجسد يلعب', basket: 'سلّة لؤلؤ', discover: 'نكتشف', count: 'عُدّ', paint: 'لوّن حسب الكلمة', catch: 'صيد الكلمة', draw: 'ارسم ما سمعت' };
 function Bar({ items, at }: { items: string[]; at: number }) { return <div className="ac-bar" aria-label="تقدّم النشاط">{items.map((t, i) => <span key={i} className={i === at ? 'on' : i < at ? 'ok' : ''}>{i < at ? '★ ' : ''}{t}</span>)}</div>; }
 
@@ -480,11 +546,12 @@ function Harf(p: Ctx) {
     <section className="by-card">
       <Bar items={acts.map(x => ACT_NAMES[x.kind])} at={ai} />
       {a.kind === 'morph' && <HarfMorph {...p} onDone={onDone} />}
-      {a.kind === 'trace' && <Trace key={ai} p={p} strokes={a.strokes} onDone={star} />}
-      {a.kind === 'hear' && <Hear key={ai} p={p} items={a.items} onDone={onDone} />}
+      {a.kind === 'trace' && (a.choose ? <TraceChoose key={ai} {...p} A={a} onDone={star} /> : <Trace key={ai} p={p} strokes={a.strokes} onDone={star} />)}
+      {a.kind === 'hear' && <Hear key={ai} p={p} items={a.items} onDone={onDone} letter={a.letter} name={a.name} />}
       {a.kind === 'name' && <NameLetter key={ai} p={p} re={a.letterRe} fallback={a.fallback} onDone={onDone} />}
       {a.kind === 'color' && <ColorLetter key={ai} p={p} A={a} onDone={onDone} />}
       {a.kind === 'pair' && <Pair key={ai} {...p} A={a} onDone={onDone} />}
+      {a.kind === 'sort' && <Sort key={ai} {...p} A={a} onDone={onDone} />}
       {ai + 1 === acts.length && a.kind !== 'morph' && <p className="by-muted">بَعْدَ هٰذا النَّشاطْ: هَيّا نَلْعَبْ 🎲</p>}
     </section>
   );
@@ -571,11 +638,11 @@ function PrimaryGame(p: Ctx & { G: Extract<Game, { kind: 'match' | 'scene' }>; o
 function GameView({ p, G, onDone }: { p: Ctx; G: Game; onDone: () => void }) {
   switch (G.kind) {
     case 'match': case 'scene': return <PrimaryGame {...p} G={G} onDone={onDone} />;
-    case 'memory': return <Memory p={p} onDone={onDone} />;
+    case 'memory': return <Memory p={p} onDone={onDone} pool={G.pool} />;
     case 'missing': return <Missing p={p} rounds={G.rounds} onDone={onDone} />;
-    case 'listen': return <Listen p={p} rounds={G.rounds} onDone={onDone} />;
+    case 'listen': return <Listen p={p} rounds={G.rounds} onDone={onDone} pool={G.pool} />;
     case 'clap': return <Clap p={p} items={G.items} onDone={onDone} />;
-    case 'jump': return <Jump p={p} items={G.items} onDone={onDone} />;
+    case 'jump': return <Jump p={p} items={G.items} onDone={onDone} target={G.target} />;
     case 'basket': return <Basket p={p} items={G.items} onDone={onDone} />;
     case 'discover': return <Discover p={p} G={G} onDone={onDone} />;
     case 'count': return <Count p={p} G={G} onDone={onDone} />;
@@ -676,19 +743,31 @@ function Quran(p: Ctx) {
   const [n, setN] = useState(0);
   const [heard, setHeard] = useState<Record<number, boolean>>({});
   const [all, setAll] = useState(false);
-  const AYAT = Q.surah?.ayat ?? FATIHA; const SNUM = Q.surah?.num ?? 1; const SNAME = Q.surah?.name ?? 'الْفاتِحَة';
-  const FROM = Q.surah?.from ?? 1; // الجلسة (ب): الآيات السابقة مراجعة مطويّة، والجديد يبدأ من FROM
+  const [si, setSi] = useState(0); // المراجعة (الأسبوع 6): أكثر من سورة — تُسمَّع تباعًا
+  const MULTI = Q.surahs && Q.surahs.length > 1 ? Q.surahs : null;
+  const CUR = MULTI ? MULTI[si] : Q.surah;
+  const AYAT = CUR?.ayat ?? FATIHA; const SNUM = CUR?.num ?? 1; const SNAME = CUR?.name ?? 'الْفاتِحَة';
+  const FROM = (!MULTI && Q.surah?.from) || 1; // الجلسة (ب): الآيات السابقة مراجعة مطويّة، والجديد يبدأ من FROM
   const [review, setReview] = useState(false);
-  const count = all ? AYAT.length : Q.newKidsAyat;
+  const count = all || MULTI ? AYAT.length : Q.newKidsAyat;
+  const [doneSurahs, setDoneSurahs] = useState<Record<number, boolean>>({});
   const shown = all ? AYAT.map((a, i) => ({ a, k: i + 1 })) : AYAT.slice(FROM - 1, FROM - 1 + count).map((a, i) => ({ a, k: FROM + i }));
   const prev = FROM > 1 && !all ? AYAT.slice(0, FROM - 1).map((a, i) => ({ a, k: i + 1 })) : [];
   useEffect(() => { const t = setTimeout(() => p.play(p.snd(Q.intro.audio)), 400); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const listen = (k: number) => { setN(k); p.play(ayahUrl(k, SNUM), () => setHeard(h => ({ ...h, [k]: true }))); };
-  const ok = shown.every(x => heard[x.k]);
+  const curOk = shown.every(x => heard[x.k]);
+  const switchSurah = (k: number) => { if (k === si) return; setDoneSurahs(d => ({ ...d, [si]: curOk || d[si] })); setSi(k); setN(0); setHeard({}); };
+  const ok = MULTI ? curOk && MULTI.every((_, k) => k === si || doneSurahs[k]) : curOk;
+  const nextLocked = MULTI ? MULTI.findIndex((_, k) => k !== si && !doneSurahs[k]) : -1;
   return (
     <section className="by-card calm">
       <div className="by-salem"><img src="/kids/lulu/calm.png" alt="" className="by-quietlulu" /><h2 className="by-h2">هَيّا بِنا نَتْلو — سورَةُ {SNAME}</h2></div>
       <p className="by-speech">{Q.intro.text}</p>
+      {MULTI && (
+        <div className="by-surahtabs" role="tablist">
+          {MULTI.map((x, k) => <button key={x.num} role="tab" aria-selected={k === si} className={`by-ghost ${k === si ? 'on' : ''} ${doneSurahs[k] ? 'ok' : ''}`} onClick={() => switchSurah(k)}>{doneSurahs[k] ? '✅ ' : ''}سورَةُ {x.name}</button>)}
+        </div>
+      )}
       {prev.length > 0 && (
         <div className="by-review">
           <button className="by-ghost" onClick={() => setReview(r => !r)}>{review ? 'أَخْفِ الْمُراجَعَةْ ▴' : `مُراجَعَةْ: الْآياتُ ١–${['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'][prev.length] ?? prev.length} ▾`}</button>
@@ -709,7 +788,9 @@ function Quran(p: Ctx) {
         {!all && <button className="by-ghost" onClick={() => setAll(true)}>أَحْفَظُها كامِلَةً — أَظْهِرِ السّورَة</button>}
       </div>
       <p className="by-parent">🎙️ بعد كل آية: دَوْرُكْ — ردّد الآية بصوتك مع ماما أو بابا (في «المصحف المعلّم» يقرأ الشيخ ثم يردّد الأطفال). التلاوة: {RECITER.name}.</p>
-      <nav className="by-nav end"><button className="by-big" disabled={!ok} onClick={() => { p.play(p.snd(Q.closing.audio)); p.finish('quran'); p.next(); }}>{ok ? 'صَدَقَ اللهُ الْعَظيمْ ✨' : 'اِسْتَمِعْ لِكُلِّ آيَةٍ ثُمَّ رَدِّدْ'}</button></nav>
+      <nav className="by-nav end">{MULTI && curOk && !ok && nextLocked >= 0
+          ? <button className="by-big" onClick={() => switchSurah(nextLocked)}>وَالْآنَ سورَةُ {MULTI[nextLocked].name} ◀</button>
+          : <button className="by-big" disabled={!ok} onClick={() => { p.play(p.snd(Q.closing.audio)); p.finish('quran'); p.next(); }}>{ok ? 'صَدَقَ اللهُ الْعَظيمْ ✨' : 'اِسْتَمِعْ لِكُلِّ آيَةٍ ثُمَّ رَدِّدْ'}</button>}</nav>
     </section>
   );
 }
@@ -800,7 +881,7 @@ export const BAYAN_CSS = `
 @keyframes by-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 .by-pairbox{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px auto;padding:30px 28px 14px;border:3px dashed var(--sand);border-radius:28px;background:#fff;cursor:pointer;user-select:none;max-width:320px}
 .by-pairbox .by-pairdot{position:absolute;top:8px;left:50%;transform:translateX(-50%);min-width:120px;text-align:center}.by-pairbox .hint{font-size:15px;color:var(--coral);animation:by-bob 1s infinite}
-.by-pairbox b{font-size:30px;color:#9a8a95}.by-pairbox b.on{color:var(--coral)}
+.by-pairbox b{font-size:30px;color:#9a8a95}.by-pairbox b.on{color:var(--coral)}.by-boxes{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:12px 0}.by-box{position:relative;min-width:84px;padding:10px 8px 6px;border:3px solid var(--sand);border-radius:18px;background:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;transition:transform .15s}.by-box .ch{font-size:40px;line-height:1;color:#3A1F36}.by-box small{font-size:14px;color:#9a8a95}.by-box .cnt{position:absolute;top:-8px;left:-8px;background:var(--coral);color:#fff;font-style:normal;font-size:13px;border-radius:999px;min-width:22px;height:22px;display:grid;place-items:center}.by-box.has{border-color:var(--teal, #5EA8A0)}.by-box.ok{border-color:#3BAA6E;background:#eefaf1;transform:scale(1.08)}.by-box.no{border-color:var(--coral);animation:by-shake .4s}.by-box.pickable svg{display:block}.by-sortcard img{width:120px;height:120px;object-fit:cover;border-radius:16px}.by-sortcard b{display:block;font-size:26px;margin-top:4px}.by-letter.many .by-glyphs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;direction:rtl}.by-surahtabs{display:flex;gap:8px;justify-content:center;margin:6px 0 10px}.by-surahtabs .by-ghost.on{border-color:var(--coral);color:var(--coral);font-weight:700}@keyframes by-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @keyframes by-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 .by-nasheed{text-align:center;margin:8px 0}.by-nasheed p{font-size:26px;margin:8px 0;color:#9a8a95;transition:.3s}.by-nasheed p.on{color:var(--plum);font-weight:700;transform:scale(1.06)}.by-nasheed p.past{color:var(--sea)}
 .by-nasheed .blank{display:inline-block;min-width:70px;border-bottom:3px dashed var(--coral);color:var(--coral)}.by-nasheed .try{color:var(--coral)}.by-nasheed .fourth b{color:var(--plum)}
@@ -836,7 +917,7 @@ export const BAYAN_CSS = `
 .by-pic{border:3px solid var(--sand);background:#fff;border-radius:18px;padding:6px;cursor:pointer;position:relative;color:var(--ink)}
 .by-pic img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}.by-pic.ok{border-color:var(--sea)}.by-pic .lbl{display:block;font-size:22px;padding-top:4px}
 .by-pic.shake{animation:by-shake .45s}.by-pic.lulu-wrong{border-color:var(--coral);background:#fff5f0}
-@keyframes by-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.by-surahtabs{display:flex;gap:8px;justify-content:center;margin:6px 0 10px}.by-surahtabs .by-ghost.on{border-color:var(--coral);color:var(--coral);font-weight:700}@keyframes by-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 .by-chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
 .by-break{margin-top:14px;background:#E6F3F1;border-radius:18px;padding:14px;text-align:center;font-size:22px;display:grid;gap:10px;justify-items:center}
 .by-roles{display:grid;grid-template-columns:1fr 1fr;gap:12px}

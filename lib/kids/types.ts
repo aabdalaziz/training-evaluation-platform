@@ -2,7 +2,7 @@ import type { TalkScript } from './talk';
 /* بَيان (هـ-6-ج) — نموذج بيانات الجلسة الموحّد. كل جلسة (البيت، السوق، …) ملف بيانات يملأ هذا الشكل،
  * ومحرّك BayanSession يعرضه. كل النصوص المنطوقة وفق «قاعدة الوقف» (kids/bible/voices.md). */
 
-export type Speaker = 'لؤلؤ' | 'جدّ سالم' | 'ياسين' | 'أَميرَة' | 'مُحَمَّد' | 'حَرْف' | 'البائع' | 'الرجل' | 'أَبْ' | 'أُمّْ' | 'الْمُعَلِّمَة' | 'أَثير' | 'الْإِمامْ' | 'الْفَلّاحْ';
+export type Speaker = 'لؤلؤ' | 'جدّ سالم' | 'ياسين' | 'أَميرَة' | 'مُحَمَّد' | 'حَرْف' | 'البائع' | 'الرجل' | 'أَبْ' | 'أُمّْ' | 'الْمُعَلِّمَة' | 'أَثير' | 'الْإِمامْ' | 'الْفَلّاحْ' | 'الْأَطْفالْ' | 'الْجَميعْ' | 'عُمَر وَنُور وَيُوسُف';
 
 export interface Line { who: Speaker; text: string; audio?: string }
 export interface Panel { n: number; lines: Line[]; /** مؤثّر صوتيّ يُشغَّل قبل سطور اللوحة (مثل الأذان من بعيد) */ sfx?: string }
@@ -17,8 +17,12 @@ export interface VocabItem { key: string; w: string; img: string; audio: string 
 /** أنشطة «حَرْف يرسم» (بنك هـ-6-د) — morph = التحوّل البصري الموجود؛ trace = تتبّع بالإصبع؛ hear = أسمع الصوت؛ name = الحرف في اسمي */
 export type HarfActivity =
   | { kind: 'morph' }
-  | { kind: 'trace'; strokes: string[] }
-  | { kind: 'hear'; items: SoundItem[] }
+  /** تتبّع: ضربات حرف الجلسة — أو (المراجعة، الأسبوع 6) اختيار حرف من `choose` ثمّ تتبّعه */
+  | { kind: 'trace'; strokes: string[]; choose?: { g: GlyphKey; name: string; strokes: string[] }[]; prompt?: Said }
+  /** أسمع الصوت: «هل تبدأ بـ…» — letter/name اختياريّان لجلسة المراجعة (حرف الجولة غير حرف الجلسة) */
+  | { kind: 'hear'; items: SoundItem[]; letter?: string; name?: string }
+  /** صُنْدوقُ الْحُروفْ (الأسبوع 6 — المراجعة): بطاقة كلمة (صورة أو رمز + صوتها) والطفل يلمس صندوق حرفها الأوّل من `boxes` */
+  | { kind: 'sort'; boxes: { g: GlyphKey; char: string; name: string }[]; items: { w: string; emoji: string; img?: string; audio: string; box: GlyphKey }[]; prompt: Said; good: Said; retry: Said; done: Said }
   | { kind: 'name'; letterRe: string; fallback: string }
   /** نلوّن (الأسبوع 3 ب): «لَوِّنِ الحرف» — كلمة كبيرة حرفًا حرفًا، الطفل يلمس كلّ حرف يوم فيتلوّن */
   | { kind: 'color'; words: { w: string; audio: string }[]; prompt: Said; done: Said }
@@ -50,11 +54,11 @@ export interface SoundItem { w: string; emoji: string; audio: string; yes: boole
 export type Game =
   | { kind: 'match'; title: string; luluMistake: { word: string; onto: string } }
   | { kind: 'scene'; title: string; img: string; hotspots: { key: string; x: number; y: number; w: number; h: number }[]; luluMistake: { word: string; onto: string } }
-  | { kind: 'memory'; title: string }
+  | { kind: 'memory'; title: string; /** المراجعة: بطاقات من جلسات سابقة بدل مفردات اليوم (img/audio بمسار مطلق) */ pool?: VocabItem[] }
   | { kind: 'missing'; title: string; rounds: number }
-  | { kind: 'listen'; title: string; rounds: number }
+  | { kind: 'listen'; title: string; rounds: number; /** المراجعة: بطاقات من جلسات سابقة بدل مفردات اليوم */ pool?: VocabItem[] }
   | { kind: 'clap'; title: string; items: { w: string; audio: string; syllables: string[] }[] }
-  | { kind: 'jump'; title: string; items: SoundItem[] }
+  | { kind: 'jump'; title: string; items: SoundItem[]; /** المراجعة: نصّ الهدف بدل حرف الجلسة («جيمْ أَوْ حاءْ أَوْ خاءْ») */ target?: string }
   | { kind: 'basket'; title: string; items: SoundItem[] }
   /** نكتشف (الأسبوع 3): «ابحث عن الحرف في بيتك» — أشياء حقيقيّة يحضرها الطفل، بلا كاميرا؛ prompt/done بصوت لؤلؤ */
   | { kind: 'discover'; title: string; img: string; items: SoundItem[]; prompt: Said; done: Said }
@@ -89,6 +93,8 @@ export interface SessionData {
   storyChoice: { after: number; options: { key: string; text: string; emoji: string }[] };
   harf: {
     glyph: GlyphKey; name: string; hint: string;
+    /** المراجعة: حروف تُعرَض معًا بدل الحرف الواحد («أَصْدِقائي السَّبْعَةْ») */
+    glyphs?: GlyphKey[];
     activities: HarfActivity[];
     intro: Said;
     words: { w: string; emoji: string; audio: string }[];
@@ -112,7 +118,7 @@ export interface SessionData {
   /** «رِسالَةٌ مِنْ بَعيدْ» 📬 (المرحلة ج من خطّة الأحفاد): مقطع من أحد أحفاد جدّ سالم في «أثري اليوم» قبل «حديث مع لؤلؤ» */
   letter?: { from: string; img: string; text: string; audio: string; button: string };
   /** surah اختياري: بدونه تُعرَض الفاتحة (الجلستان 1–2). مع الأسبوع 3: سورة الناس (114) */
-  quran: { intro: Said; meaning: Said & { ayah?: number /* يتلو الشيخ هذه الآية أولًا ثم يشرح جدّ سالم — الصوت الصناعي لا يتلو القرآن */ }; closing: Said; newKidsAyat: number; surah?: { num: number; name: string; ayat: string[]; from?: number } };
+  quran: { intro: Said; meaning: Said & { ayah?: number /* يتلو الشيخ هذه الآية أولًا ثم يشرح جدّ سالم — الصوت الصناعي لا يتلو القرآن */ }; closing: Said; newKidsAyat: number; surah?: { num: number; name: string; ayat: string[]; from?: number } ; /** المراجعة (الأسبوع 6): أكثر من سورة تُسمَّع تباعًا — تُغني عن surah؛ المعنى على الأولى */ surahs?: { num: number; name: string; ayat: string[] }[] };
   /** «حَديثٌ مَعَ لُؤْلُؤ» (ت1) — اختياري حتى تُسجَّل أصوات الجلسة */
   talk?: TalkScript;
   athari: {
@@ -124,7 +130,7 @@ export interface SessionData {
   };
 }
 
-export const kidsImg = (slug: string, n: string) => `/kids/${slug}/img/${n}.jpg`;
+export const kidsImg = (slug: string, n: string) => (n.startsWith('/') ? n : `/kids/${slug}/img/${n}.jpg`); // مسار مطلق = صورة من جلسة أخرى (المراجعة)
 export const kidsSnd = (slug: string, n: string) => (n.startsWith('/') ? n : n.startsWith('common:') ? `/kids/common/audio/${n.slice(7)}.mp3` : `/kids/${slug}/audio/${n}.mp3`);
 /** وضعيات لؤلؤ الشفّافة المشتركة بين كل الجلسات (من ورقة النموذج المعتمدة) */
 export type LuluPose = 'wave' | 'cheer' | 'sleep' | 'point' | 'think' | 'dance' | 'date' | 'calm';

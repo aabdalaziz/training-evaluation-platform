@@ -83,7 +83,8 @@ export function Trace({ p, strokes, onDone }: { p: ActCtx; strokes: string[]; on
 }
 
 /* ═══════════ ح3) أسمع الصوت ═══════════ */
-export function Hear({ p, items, onDone }: { p: ActCtx; items: SoundItem[]; onDone: () => void }) {
+export function Hear({ p, items, onDone, letter, name }: { p: ActCtx; items: SoundItem[]; onDone: () => void; letter?: string; name?: string }) {
+  const LCH = letter ?? p.S.meta.letter; const LNM = name ?? p.S.harf.name;
   const say = useSay(p);
   const [i, setI] = useState(0);
   const [score, setScore] = useState(0);
@@ -101,11 +102,11 @@ export function Hear({ p, items, onDone }: { p: ActCtx; items: SoundItem[]; onDo
   };
   return (
     <div className="ac ac-hear">
-      <p className="by-speech">{COMMON.hear.text} <b>{p.S.harf.name}</b></p>
+      <p className="by-speech">{COMMON.hear.text} <b>{LNM}</b></p>
       <Stars n={score} of={items.length} />
       <button className={`ac-bigcard ${flash || ''}`} onClick={hearIt} aria-label="اسمع مرّة أخرى"><span className="em">{it?.emoji}</span><span className="spk">🔊</span></button>
       <div className="by-choices row">
-        <button className="by-opt" onClick={() => answer(true)}>نَعَمْ، تَبْدَأُ بِـ«{p.S.meta.letter}» 👍</button>
+        <button className="by-opt" onClick={() => answer(true)}>نَعَمْ، تَبْدَأُ بِـ«{LCH}» 👍</button>
         <button className="by-opt" onClick={() => answer(false)}>لا 👎</button>
       </div>
     </div>
@@ -139,9 +140,9 @@ export function NameLetter({ p, re, fallback, onDone }: { p: ActCtx; re: string;
 }
 
 /* ═══════════ ل3) الذاكرة: صورة ↔ كلمة ═══════════ */
-export function Memory({ p, onDone }: { p: ActCtx; onDone: () => void }) {
+export function Memory({ p, onDone, pool }: { p: ActCtx; onDone: () => void; pool?: VocabItem[] }) {
   const say = useSay(p);
-  const V = p.S.vocab;
+  const V = pool ?? p.S.vocab;
   const tiles = useMemo(() => shuffle([...V.map(v => ({ id: v.key + '-i', key: v.key, img: v.img, w: '' })), ...V.map(v => ({ id: v.key + '-w', key: v.key, img: '', w: v.w }))], 7), [V]);
   const [open, setOpen] = useState<string[]>([]);
   const [found, setFound] = useState<Record<string, boolean>>({});
@@ -204,9 +205,9 @@ export function Missing({ p, rounds, onDone }: { p: ActCtx; rounds: number; onDo
 }
 
 /* ═══════════ ل6) اسمع واختر ═══════════ */
-export function Listen({ p, rounds, onDone }: { p: ActCtx; rounds: number; onDone: () => void }) {
+export function Listen({ p, rounds, onDone, pool }: { p: ActCtx; rounds: number; onDone: () => void; pool?: VocabItem[] }) {
   const say = useSay(p);
-  const V = p.S.vocab;
+  const V = pool ?? p.S.vocab;
   const [r, setR] = useState(0);
   const [score, setScore] = useState(0);
   const order = useMemo(() => shuffle(V, 17), [V]);
@@ -262,7 +263,7 @@ export function Clap({ p, items, onDone }: { p: ActCtx; items: { w: string; audi
 }
 
 /* ═══════════ ل10) الجسد يلعب: اقفز إذا سمعت حرف اليوم ═══════════ */
-export function Jump({ p, items, onDone }: { p: ActCtx; items: SoundItem[]; onDone: () => void }) {
+export function Jump({ p, items, onDone, target }: { p: ActCtx; items: SoundItem[]; onDone: () => void; target?: string }) {
   const say = useSay(p);
   const [i, setI] = useState(-1);
   const [score, setScore] = useState(0);
@@ -278,7 +279,7 @@ export function Jump({ p, items, onDone }: { p: ActCtx; items: SoundItem[]; onDo
   };
   return (
     <div className="ac ac-jump">
-      <p className="by-speech">{COMMON.jump.text} <b>({p.S.meta.letter})</b></p>
+      <p className="by-speech">{COMMON.jump.text} <b>({target ?? p.S.meta.letter})</b></p>
       <Stars n={score} of={items.length} />
       {i < 0 ? <button className="by-big" onClick={() => next(0)}>قِفْ وَاسْتَعِدّْ! 🧍 ثُمَّ ابْدَأْ ▶</button> : (
         <>
