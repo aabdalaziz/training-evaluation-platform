@@ -17,7 +17,7 @@ export type PfProgram = { id: string; name_ar: string; start_date?: string | nul
 export type PfEnrollment = { email: string | null; status: string | null; placement_level?: string | null; classroom_id?: string | null };
 export type PfClassroom = { id: string; program_id: string; trainer_id?: string | null; code?: string | null };
 export type PfInvite = { id: string; code: string; kind: string; label_ar: string; lang: string | null; program_id: string | null; expires_at: string | null; closed_at?: string | null };
-export type PfRecipient = { invite_id: string; email: string | null; mailed_at: string | null; opened_at: string | null; started_at: string | null; report_id: string | null };
+export type PfRecipient = { invite_id: string; email: string | null; mailed_at: string | null; opened_at: string | null; started_at: string | null; report_id: string | null; invalid?: boolean };
 export type PfClockEvent = { kind: string; due_date: string; status: string; done_at: string | null; result?: any };
 export type PfLink = { kind: string; code: string; opens_at: string | null; closes_at: string | null; active: boolean | null; lang?: string | null; classroom_id?: string | null };
 export type PfSession = { session_date: string; status: string };
@@ -85,8 +85,8 @@ export function assessPreflight(inp: PfInput): { checks: PfCheck[]; score: numbe
     add({ id: `inv-lang-${inv.code}`, group: 'miaar', label: `لغة الدعوة ${inv.code}`, status: il === lang ? 'ok' : 'fail', detail: il === lang ? `${il} = لغة المجموعة` : `الدعوة ${il} والمجموعة ${lang} — الرسالة والواجهة ستخرجان بلغة أخرى`, href: '/admin/miaar/invites', fix: `update placement_invites set lang='${lang}' where code='${inv.code}'` });
     if (inv.expires_at && p.start_date && inv.expires_at.slice(0, 10) > p.start_date) add({ id: `inv-exp-${inv.code}`, group: 'miaar', label: `مهلة الدعوة ${inv.code}`, status: 'warn', detail: `تنتهي ${fmtD(inv.expires_at)} بعد انطلاق البرنامج ${fmtD(p.start_date)} — التسكين قبل اليوم الأوّل غير مضمون`, href: '/admin/miaar/invites' });
     if (inv.kind === 'personal') {
-      const bad = rs.filter((r) => !isEmail(r.email)); const unmailed = rs.filter((r) => isEmail(r.email) && !r.mailed_at); const done = rs.filter((r) => r.report_id).length;
-      add({ id: `inv-rec-${inv.code}`, group: 'miaar', label: `مستلمو ${inv.code}`, status: bad.length ? 'fail' : unmailed.length ? 'warn' : 'ok', detail: `${rs.length} مستلمًا · ${done} أنهى · ${unmailed.length} لم يُراسَل · ${bad.length} بلا بريد`, href: '/admin/miaar/invites', fix: bad.length ? 'أضف بريدهم أو أرسل رابطًا شخصيًّا عبر واتساب' : unmailed.length ? '«رسول مِعيار» → لمن لم يُرسل له بعد' : undefined });
+      const bad = rs.filter((r) => !isEmail(r.email)); const unmailed = rs.filter((r) => isEmail(r.email) && !r.mailed_at); const done = rs.filter((r) => r.report_id).length; const invalid = rs.filter((r) => r.invalid).length; const notDone = rs.length - done;
+      add({ id: `inv-rec-${inv.code}`, group: 'miaar', label: `مستلمو ${inv.code}`, status: bad.length ? 'fail' : unmailed.length ? 'warn' : 'ok', detail: `${rs.length} مستلمًا · ${done} أنهى${invalid ? ` (منها ${invalid} غير صالح)` : ''} · ${notDone} لم يُنهِ · ${unmailed.length} لم يُراسَل · ${bad.length} بلا بريد`, href: '/admin/miaar/invites', fix: bad.length ? 'أضف بريدهم أو أرسل رابطًا شخصيًّا عبر واتساب' : unmailed.length ? '«رسول مِعيار» → لمن لم يُرسل له بعد' : undefined });
       const enrolledEmails = new Set(approved.map((e) => lower(e.email)).filter(Boolean));
       const notEnrolled = rs.filter((r) => isEmail(r.email) && !enrolledEmails.has(lower(r.email)));
       if (notEnrolled.length) add({ id: `inv-enr-${inv.code}`, group: 'miaar', label: 'مستلمون بلا تسجيل', status: 'warn', detail: `${notEnrolled.length} في الدعوة وليسوا في التسجيلات المعتمدة — لن يصلهم بريد الانطلاق`, href: '/admin/enrollments' });

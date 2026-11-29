@@ -55,6 +55,17 @@ async function collect(db: any, pid: string, site: string): Promise<PfInput | nu
   ]);
   const inviteIds = (invites || []).map((i: any) => i.id);  /* الدعوات المغلقة تبقى في الحساب — نتائجها قائمة */
   const recipients = inviteIds.length ? await safe<any[]>(db.from('placement_invite_recipients').select('invite_id,email,mailed_at,opened_at,started_at,report_id').in('invite_id', inviteIds).limit(2000), []) : [];
+  /* P100-A3 في الفحص أيضًا: «أنهى» بالبريد لا بالرمز — التقارير والجلسات بالبريد تُكمل report_id/started_at المفقودين (التذكير كان يجدّد الرمز) */
+  if (inviteIds.length) {
+    const [reps, sess] = await Promise.all([
+      safe<any[]>(db.from('placement_reports').select('id,invite_id,candidate_email,integrity_status').in('invite_id', inviteIds).limit(2000), []),
+      safe<any[]>(db.from('placement_secure_sessions').select('invite_id,candidate').in('invite_id', inviteIds).limit(2000), []),
+    ]);
+    const key = (inv: string, e: string) => `${inv}|${String(e || '').toLowerCase()}`;
+    const repBy = new Map<string, any>(); for (const r of reps || []) { const k = key(r.invite_id, r.candidate_email); if (!repBy.has(k)) repBy.set(k, r); }
+    const sessBy = new Set((sess || []).map((x: any) => key(x.invite_id, x.candidate?.email)));
+    for (const r of recipients as any[]) { const k = key(r.invite_id, r.email); const rep = repBy.get(k); if (!r.report_id && rep) r.report_id = rep.id; if (rep) r.invalid = rep.integrity_status === 'invalid'; if (!r.started_at && (rep || sessBy.has(k))) r.started_at = 'by-email'; if (!r.opened_at && r.started_at) r.opened_at = r.started_at; }
+  }
   const sentOk = (mailRows || []).filter((m: any) => ['sent', 'delivered', 'read', 'done'].includes(String(m.status)));
   const lastOk = sentOk.map((m: any) => String(m.created_at)).sort().pop() || null;
   return {

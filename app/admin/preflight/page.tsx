@@ -80,7 +80,7 @@ function Page() {
               {items.map((c) => { const mk = c.id.startsWith('manual-') ? c.id.slice(7) : ''; return (
                 <li key={c.id} className={`pf-row ${c.status}`} data-testid={`pf-${c.id}`}>
                   <span className={`pf-dot ${c.status}`} aria-label={STATUS_AR[c.status]} />
-                  <div className="pf-txt"><b>{c.label}</b><small>{c.detail}</small>{c.fix && <code>{c.fix}</code>}</div>
+                  <div className="pf-txt"><b>{c.label}</b><small>{c.detail}</small>{c.fix && c.status !== 'ok' && <code>{c.fix}</code>}</div>
                   <div className="pf-act">
                     {c.href && (c.href.startsWith('http') ? <a className="rm-btn pf-mini" href={c.href} target="_blank" rel="noreferrer">افتح ↗</a> : <Link className="rm-btn pf-mini" href={c.href}>افتح</Link>)}
                     {mk && (MANUAL_KEYS as readonly string[]).includes(mk) && (c.status === 'ok'
