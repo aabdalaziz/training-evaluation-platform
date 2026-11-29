@@ -161,3 +161,4 @@ import './p89-eval-fr.test'; /* P89 */
 import './p91-cert-fr.test'; /* P91 */
 import './p92-attend-fr.test'; /* P92 */
 import './p95-verify-i18n.test'; /* P95 */
+import './p100-preflight.test'; /* P100-A5 */

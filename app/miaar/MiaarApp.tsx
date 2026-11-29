@@ -26,6 +26,7 @@ import { entryPromptFor } from '../../lib/first/entry-pure';
 import { AUDIO_METER_CSS } from '../components/AudioMeter'; /* P72-أ */
 import Witness from './Witness'; /* م8 «شاهِد» */
 import { Matcher, Orderer, Cloze, COMPOSITE_CSS, COMP_LABELS_AR, COMP_LABELS_EN } from './Composite'; /* م13-ب: المطابقة والترتيب · م14: الفراغات وتسلسل الصور */
+const MIN_VALID_ANSWERS = 8;   /* P100-A1: أقلّ عدد إجابات لنتيجة صالحة — يطابق lib/miaar/engine.ts */
 const COMPOSITE = new Set(['matching', 'ordering', 'cloze_bank', 'picture_sequence']);
 import type { WitnessApi, WitnessCfg } from './Witness';
 import InviteWelcome from './InviteWelcome';
@@ -173,6 +174,7 @@ export default function MiaarApp({ inviteCode = null, inviteToken = null, result
   const langPicked = useRef(false);
 
   const dir = RTL.has(lang) ? 'rtl' : 'ltr';
+  const [fewGuard, setFewGuard] = useState(false);   /* P100-A1 */
   const t = useCallback((sec: string, key: string, vars?: Record<string, string | number>) => { const s = copy?.[sec]; const v = s?.[lang]?.[key] ?? s?.en?.[key] ?? key; return vars ? fill(v, vars) : v; }, [copy, lang]);
   const x = useCallback((key: string, vars?: Record<string, string | number>) => { const v = (lang === 'ar' ? X[key]?.ar : X[key]?.en) || key; return vars ? fill(v, vars) : v; }, [lang]);
   const setLang = (v: string) => { langPicked.current = true; setLangState(v); try { localStorage.setItem('athar-page-lang', v); } catch { /* */ } void loadCopy(copy, [v]).then((c) => { if (c) setCopy(c); }); };
@@ -658,9 +660,11 @@ export default function MiaarApp({ inviteCode = null, inviteToken = null, result
             <div className="mi-stats"><div className="mi-stat"><span>{t('review', 'shown')}</span><b>{shown.length}</b></div><div className="mi-stat"><span>{t('review', 'answered')}</span><b>{done}</b></div><div className="mi-stat"><span>{t('review', 'deferred')}</span><b>{deferred.size}</b></div><div className="mi-stat"><span>{t('review', 'timeLeft')}</span><b>{clock(remaining)}</b></div></div>
             {pend > 0 && <p className="mi-alert soft">{t('review', 'pending', { n: pend })}</p>}
             <div className="mi-nav">{shown.map((q) => <button key={q.id} type="button" className={`mi-num${answers[q.id] ? ' ok' : ''}${deferred.has(q.id) ? ' def' : ''}`} title={`${q.level} · ${skillName(q.skill, true)}`} onClick={() => { if (q.level === session.currentLevel && session.status === 'active' && !session.finishReason) { setQIdx(levelQs.findIndex((z) => z.id === q.id)); setStep('test'); } }}>{q.level} · {shown.indexOf(q) + 1}</button>)}</div>
+            {/* P100-A1 «حارس الإنهاء المبكّر»: أقلّ من MIN_VALID_ANSWERS إجابة والجلسة ما زالت نشطة → تحذير صريح وزرّ ثانٍ (اكتُشف 29/11: نتيجتان 0% بـ 1 و8 إجابات) */}
+            {fewGuard && <p className="mi-alert" role="alert" data-testid="mi-few-warn">{t('review', 'fewWarn', { n: done, min: MIN_VALID_ANSWERS })}</p>}
             <div className="mi-actions">
-              {session.status === 'active' && !session.finishReason && <button type="button" className="mi-defer" onClick={() => setStep('test')}>{t('review', 'continue')}</button>}
-              <button type="button" className="mi-next" onClick={() => void doFinish('quit')} disabled={busy} data-testid="mi-confirm">{t('review', 'confirm')}</button>
+              {session.status === 'active' && !session.finishReason && <button type="button" className="mi-defer" onClick={() => { setFewGuard(false); setStep('test'); }}>{fewGuard ? t('review', 'fewBack') : t('review', 'continue')}</button>}
+              <button type="button" className={fewGuard ? 'mi-defer' : 'mi-next'} onClick={() => { const early = done < MIN_VALID_ANSWERS && session.status === 'active' && !session.finishReason && remaining > 0; if (early && !fewGuard) { setFewGuard(true); return; } void doFinish('quit'); }} disabled={busy} data-testid="mi-confirm">{fewGuard ? t('review', 'fewAnyway') : t('review', 'confirm')}</button>
             </div>
           </>; })()}
         {err && <p className="mi-alert" role="alert">{err}</p>}

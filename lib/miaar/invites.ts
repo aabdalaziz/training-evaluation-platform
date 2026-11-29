@@ -127,8 +127,8 @@ export async function listInvites(db: any, site: string) {
   const ids = rows.map((r) => r.id);
   const formIds = rows.map((r) => r.form_id).filter((x): x is string => !!x);
   const [{ data: sessions }, { data: reports }, { data: recipients }, { data: forms }] = await Promise.all([
-    db.from('placement_secure_sessions').select('invite_id, status').in('invite_id', ids),
-    db.from('placement_reports').select('invite_id, report').in('invite_id', ids),
+    db.from('placement_secure_sessions').select('invite_id, status, candidate').in('invite_id', ids),  /* P100-A3: البريد لمطابقة القمع */
+    db.from('placement_reports').select('invite_id, report, candidate_email, integrity_status').in('invite_id', ids),
     db.from('placement_invite_recipients').select('invite_id, email, name, opened_at, started_at, report_id, mailed_at, mail_count, mail_error').in('invite_id', ids),  /* P76: حالة البريد */
     formIds.length ? db.from('question_bank_forms').select('id, code, version, status, frozen_at').in('id', formIds) : Promise.resolve({ data: [] }),  /* P68-ب */
   ]);
@@ -136,8 +136,13 @@ export async function listInvites(db: any, site: string) {
     const s = ((sessions || []) as any[]).filter((x) => x.invite_id === r.id); const rp = ((reports || []) as any[]).filter((x) => x.invite_id === r.id);
     const levels: Record<string, number> = {}; for (const x of rp) { const lv = String(x.report?.ملخص_التسكين?.مستوى_الالتحاق_المقترح || x.report?.المستوى_العام || '—'); levels[lv] = (levels[lv] || 0) + 1; }
     const rc = ((recipients || []) as any[]).filter((x) => x.invite_id === r.id);
+    /* P100-A3 «القمع بالبريد»: فُتح/بدأ/أنهى تُستنتج من الجلسات والتقارير ببريد المستلم (lower) لا من الرمز وحده — التذكير كان يصدر رمزًا جديدًا فيضيع الأثر (فرنسا 29/11: 5 أنهين والعدّاد «فُتح 1») */
+    const sessEmails = new Set(s.map((x) => String(x.candidate?.email || '').toLowerCase()).filter(Boolean));
+    const repByEmail = new Map<string, any>(); for (const x of rp) { const e = String(x.candidate_email || '').toLowerCase(); if (e && !repByEmail.has(e)) repByEmail.set(e, x); }
+    const funnel = rc.map((x) => { const e = String(x.email || '').toLowerCase(); const rep = repByEmail.get(e) || null; const finished = !!x.report_id || !!rep; const started = finished || !!x.started_at || sessEmails.has(e); const opened = started || !!x.opened_at; return { ...x, _opened: opened, _started: started, _finished: finished, _invalid: rep?.integrity_status === 'invalid', _level: rep ? String(rep.report?.ملخص_التسكين?.مستوى_الالتحاق_المقترح || rep.report?.المستوى_العام || '') || null : null }; });
+    const extras = [...new Set([...sessEmails, ...repByEmail.keys()])].filter((e) => !rc.some((x) => String(x.email || '').toLowerCase() === e)).length; /* دخلوا ببريد غير مدرج */
     const fm = r.form_id ? ((forms || []) as any[]).find((f) => f.id === r.form_id) || null : null;  /* P68-ب: ملخّص النموذج المثبَّت (locked = بدأت جلسة) */
-    return { ...r, url: inviteUrl(site, r.code), started: s.length, finished: rp.length, levels, form: fm ? { code: fm.code, version: fm.version, status: fm.status, locked: s.length > 0 } : null, recipients: r.kind === 'personal' ? rc.map((x) => ({ email: x.email, name: x.name, opened: !!x.opened_at, started: !!x.started_at, finished: !!x.report_id, mailed: !!x.mailed_at, mailed_at: x.mailed_at || null, mail_count: Number(x.mail_count) || 0, mail_error: x.mail_error || null })) : undefined, opened: rc.filter((x) => x.opened_at).length, mailed: rc.filter((x) => x.mailed_at).length /* P76 */ };
+    return { ...r, url: inviteUrl(site, r.code), started: s.length, finished: rp.length, levels, form: fm ? { code: fm.code, version: fm.version, status: fm.status, locked: s.length > 0 } : null, recipients: r.kind === 'personal' ? funnel.map((x) => ({ email: x.email, name: x.name, opened: x._opened, started: x._started, finished: x._finished, invalid: x._invalid, level: x._level, mailed: !!x.mailed_at, mailed_at: x.mailed_at || null, mail_count: Number(x.mail_count) || 0, mail_error: x.mail_error || null })) : undefined, opened: funnel.filter((x) => x._opened).length, started_known: funnel.filter((x) => x._started).length, finished_known: funnel.filter((x) => x._finished).length, extras, mailed: rc.filter((x) => x.mailed_at).length /* P76 · P100-A3 */ };
   });
 }
 export async function setInviteStatus(db: any, id: unknown, status: unknown): Promise<boolean> {

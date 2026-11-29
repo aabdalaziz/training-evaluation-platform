@@ -155,7 +155,7 @@ export async function sendInviteMail(db: any, inviteId: unknown, opts: SendOpts)
       if (mode === 'unsent' && r.mailed_at) { skipped.mailed += 1; continue; }
       if (mode === 'unopened' && r.opened_at) { skipped.mailed += 1; continue; }
       const token = (opts.tokenFn || (() => randomBytes(12).toString('base64url')))();
-      const up = await db.from('placement_invite_recipients').update({ token_hash: hash(token), opened_at: null }).eq('id', r.id); if (up?.error) return { ok: false, error: `تعذّر تجديد رمز ${r.email}: ${up.error.message}` };
+      const up = await db.from('placement_invite_recipients').update({ token_hash: hash(token) }).eq('id', r.id);  /* P100-A3: التذكير يجدّد الرمز ولا يمسح opened_at — القمع تراكميّ بالبريد */ if (up?.error) return { ok: false, error: `تعذّر تجديد رمز ${r.email}: ${up.error.message}` };
       items.push({ email: r.email, name: r.name, url: inviteUrl(opts.site, invite.code, token), recipient_id: r.id });
     }
     if (!items.length && !rows.length) return { ok: false, error: 'لا مستلمين في هذه الدعوة' };

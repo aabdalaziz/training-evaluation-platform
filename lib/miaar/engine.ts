@@ -20,6 +20,11 @@ import { exposedCodes } from './practice'; /* م10 «مِران» */
 import { listUnits, approvedFor, validateScope, tallyUnits } from './syllabus'; /* م6-ب «خريطة المنهج» */
 import type { DrawOpts } from './blueprint';
 import type { Stopwatch } from './timing';
+
+/* P100-A1 «حارس الإنهاء المبكّر» (29/11 — مجموعة فرنسا: نتيجتان 0% بإجابة واحدة و8): أقلّ من MIN_VALID_ANSWERS إجابة مع إنهاء اختياري = نتيجة «غير صالحة» + إعادة تلقائية واحدة لكل بريد */
+export const MIN_VALID_ANSWERS = 8;
+export const AUTO_RETAKE_DAYS = 7;
+export function isEarlyFinish(reason: FinishReason, answered: number, isExit: boolean, min = MIN_VALID_ANSWERS): boolean { return reason === 'quit' && !isExit && answered < min; }
 import { planFromBlueprint, planFromSession, systemPlan, drawPlan, planStartIndex, nextStepPlan, examModeOf, levelVerdict, probeScoreFrom, probeBandIndexOf, TEST_TYPE_INFO } from './blueprint';
 import type { Plan } from './blueprint';
 import { parseMiaarReport, placementValid, evidenceSkills, effectiveLevel } from '../portal/placement';
@@ -148,14 +153,17 @@ export async function startSession(db: any, input: StartInput, sw?: Stopwatch): 
   const score = activePlan.probe ? probeScoreFrom(pool, input.probeAnswers) : 0; const startIndex = planStartIndex(activePlan, probeBandIndexOf(score));
   const expiresAt = new Date(Date.now() + durationSeconds * 1000).toISOString();
   const stored = { ...candidate, assignedItemCodes: drawn.codes, assignedDurationSeconds: durationSeconds, questionSource: frozenMeta ? `frozen-${frozenMeta.code}-v${frozenMeta.version}${frozenMeta.twin ? `-${frozenMeta.variant}` : ''}` : `approved-${activePlan.draw}`, publishedFormTitle: `${activePlan.name_ar} (${activePlan.code})`, shortCells: drawn.short, ...(drawn.units ? { unitDraw: drawn.units } : {}), ...(frozenMeta ? { frozenForm: frozenMeta } : {}) };
+  /* P100-A3: الأثر بالبريد لا بالرمز — دخل المتقدّم برابط قديم/جماعي ولم يُعرَف رمزه؟ يُربط بمستلم الدعوة ذي البريد نفسه كي لا يضيع «بدأ/أنهى» من القمع */
+  let recipientId: string | null = input.invite?.recipient_id || null;
+  if (input.invite?.id && !recipientId) { try { const { data: rc } = await db.from('placement_invite_recipients').select('id').eq('invite_id', input.invite.id).ilike('email', candidate.email).limit(1); if (rc?.[0]?.id) recipientId = String(rc[0].id); } catch { recipientId = null; } }
   const { data, error } = await db.from('placement_secure_sessions').insert({
     token_hash: tokenHash(token), candidate: stored, content_version: CONTENT_VERSION, exam_mode: examMode, status: 'active', expires_at: expiresAt, current_level_index: startIndex, start_level_index: startIndex, direction: 'up',
-    probe: input.probeAnswers && activePlan.probe ? { score, band_index: startIndex } : null, access, invite_id: input.invite?.id || null, recipient_id: input.invite?.recipient_id || null, user_id: input.userId || null,
+    probe: input.probeAnswers && activePlan.probe ? { score, band_index: startIndex } : null, access, invite_id: input.invite?.id || null, recipient_id: recipientId, user_id: input.userId || null,
     blueprint_id: blueprintId, plan: activePlan, proctor_mode: input.proctorMode || null, /* م8-ب: وضع المراقبة يُثبَّت على الجلسة */ instructions_ack: input.instructionsAck || null, /* م8-ج: إقرار التعليمات */
   }).select('*').single();
   if (error || !data) { console.error('[miaar] session_start_failed', error?.code || '-', error?.message || 'no row');  /* سجلّ Vercel يحمل السبب (بلا بيانات شخصية) — درس حادثة م2-ب */ return fail('session_start_failed', 409); }
   mark('insert');
-  if (input.invite?.recipient_id) await db.from('placement_invite_recipients').update({ started_at: nowIso() }).eq('id', input.invite.recipient_id).is('started_at', null);
+  if (recipientId) await db.from('placement_invite_recipients').update({ started_at: nowIso() }).eq('id', recipientId).is('started_at', null);  /* P100-A3 */
   return { ok: true, value: { token, session: publicSession(data as SessionRow, [], form) } };
 }
 
@@ -276,6 +284,22 @@ export async function finishSession(db: any, s: SessionRow, answers: Answer[], r
   if ((report as any).exit_retake) { try { await mergeSkillRetake(db, s.id, report as any); } catch { /* تحسيني */ } }
   // موافقة إعادة الاختبار تُستهلك — وتُربط المحاولة بسابقتها (م5-أ: previous_report_id يولّد «تقرير المقارنة» في م5-ب)
   if (!isExit) await db.from('test_retake_approvals').update({ used_at: nowIso() }).ilike('email', s.candidate.email).is('used_at', null);   /* م6: نهاية المستوى لا تستهلك إذن إعادة التسكين */
+  /* P100-A1: إنهاء مبكّر → وسم التقرير «غير صالح» (integrity) + إذن إعادة تلقائي واحد فقط لكل بريد (بعد استهلاك الأذونات السابقة أعلاه كي لا يُستهلك فورًا) */
+  if (isEarlyFinish(reason, answers.length, isExit)) {
+    try {
+      const note = `إنهاء مبكّر — ${answers.length} من ${MIN_VALID_ANSWERS} إجابات على الأقل (P100-A1)`;
+      (report as any).الصلاحية = { صالحة: false, السبب: 'early_finish', الإجابات: answers.length, الحد_الأدنى: MIN_VALID_ANSWERS };
+      await db.from('placement_reports').update({ integrity_status: 'invalid', integrity_note: note, integrity_by: 'system:P100-A1', integrity_at: nowIso(), report }).eq('id', inserted.id);
+      await db.from('placement_secure_sessions').update({ report, updated_at: nowIso() }).eq('id', s.id);
+      const { data: priorAuto } = await db.from('test_retake_approvals').select('id').ilike('email', s.candidate.email).eq('kind', 'auto_early').limit(1);
+      if (!(priorAuto || []).length) {
+        const exp = new Date(Date.now() + AUTO_RETAKE_DAYS * 86400000).toISOString();
+        await db.from('test_retake_approvals').insert({ email: s.candidate.email, kind: 'auto_early', reason: note, invite_id: s.invite_id, previous_report_id: inserted.id, expires_at: exp });
+        (report as any).الصلاحية.إعادة_تلقائية = exp;
+        await db.from('placement_reports').update({ report }).eq('id', inserted.id);
+      }
+    } catch { /* تحسيني — النتيجة محفوظة */ }
+  }
   try { const { data: prev } = await db.from('placement_reports').select('id').ilike('candidate_email', s.candidate.email).neq('id', inserted.id).order('created_at', { ascending: false }).limit(1); if (prev?.[0]?.id) await db.from('placement_reports').update({ previous_report_id: prev[0].id }).eq('id', inserted.id); } catch { /* الربط تحسيني */ }
   await recordPlacement(db, { id: inserted.id, submission_id: s.id, test_version: CONTENT_VERSION, candidate_email: s.candidate.email, created_at: inserted.created_at || nowIso(), report }, s.user_id);
   await reweighIfDue(db);   /* م3: الميزان يزن نفسه كل 25 جلسة منتهية — لا يرمي ولا يؤخّر النتيجة إلا ثوانيَ عند الاستحقاق */

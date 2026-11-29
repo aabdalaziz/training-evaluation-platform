@@ -50,6 +50,12 @@ export async function GET(req: Request) {
     void admin.from('evaluation_links').update({ hits: (Number(L.hits) || 0) + 1, last_hit_at: new Date().toISOString() }).eq('id', L.id).then(() => undefined, () => undefined);
     return NextResponse.json({ success: true, link: L, state, program: program || null, classrooms: allowed, classroom: L.classroom_id ? allowed.find(c => c.id === L.classroom_id) || null : null });
   }
+  /* P100-A6: الاستبيان العامّ بلا رابط — قائمة شعب البرنامج للضيف (الأعمدة الأربعة فقط؛ لا روابط اجتماع ولا مدرّب). classrooms غير مقروء للضيف منذ S6 فكانت «الشعبة» فارغة */
+  const roomsOf = String(url.searchParams.get('rooms') || ''); if (roomsOf) {
+    if (!/^[0-9a-f-]{36}$/i.test(roomsOf)) return bad('program غير صالح');
+    const admin = createClient(e.U, e.S); const { data: rooms } = await admin.from('classrooms').select('id,code,section_name,level').eq('program_id', roomsOf).order('code').limit(100);
+    return NextResponse.json({ success: true, classrooms: rooms || [] }, { headers: { 'Cache-Control': 'public, max-age=60' } });
+  }
   if (url.searchParams.get('list')) {
     const s = await staff(req); if ('error' in s) return s.error;
     let q = s.admin.from('evaluation_links').select(LINK_COLS).order('created_at', { ascending: false }).limit(300);

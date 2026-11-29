@@ -201,7 +201,7 @@ function Tile({ r, selected, onSelect, onWhisper, showPlace, showRoom }: { r: Ro
       <div className="hl-acts">
         {!finished && <button type="button" className="hl-btn sm" onClick={onWhisper} data-testid="hall-tile-whisper">همسة</button>}
         <a className="hl-btn sm" href={`/admin/miaar/witness?session=${encodeURIComponent(r.session_id)}`} target="_blank" rel="noreferrer" data-testid="hall-tile-room">غرفة الشاهد ↗</a>
-        {finished && r.report_id && <a className={`hl-btn sm${r.integrity === 'pending' || !r.integrity ? ' pri' : ''}`} href={`/admin/miaar/witness?session=${encodeURIComponent(r.session_id)}#verdict`} target="_blank" rel="noreferrer" data-testid="hall-tile-verdict">{r.integrity && r.integrity !== 'pending' ? 'الحكم موقَّع ✓' : 'حكم الشاهد ✍'}</a>}
+        {finished && r.report_id && <a className={`hl-btn sm${r.integrity === 'pending' || !r.integrity ? ' pri' : ''}`} href={`/admin/miaar/witness?session=${encodeURIComponent(r.session_id)}#verdict`} target="_blank" rel="noreferrer" data-testid="hall-tile-verdict">{r.integrity === 'invalid' ? 'غير صالح ✗' : r.integrity && r.integrity !== 'pending' ? 'الحكم موقَّع ✓' : 'حكم الشاهد ✍'}</a>}
       </div>
     </div>
   </article>;

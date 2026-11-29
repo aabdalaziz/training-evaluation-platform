@@ -53,6 +53,7 @@ export const ROOMS: Room[] = [
   { href: '/admin/env-pulse', label: 'نبض البيئة التدريبية', hint: 'أقسام الاستبيان الختامي عبر الدفعات · بند الأسبوع', icon: 'trend', perms: ['programs.write', 'evidence.write'], side: true },   // P49-هـ
   { href: '/admin/demo', label: 'غرفة العرض', hint: 'مشهد «قيادة افتراضية — المنطقة س»: ابنِ · امحُ · مسار العرض · بطاقات العارضين', icon: 'play', perms: ['admin'], side: true },   // P69
   { href: '/admin/readiness', label: 'جاهزية البرنامج', hint: 'قائمة تحقق من الإعداد حتى الإغلاق', icon: 'compass', perms: ['programs.write'], side: true },
+  { href: '/admin/preflight', label: 'فحص الإقلاع', hint: 'قبل اليوم الأوّل: البريد · الدخول · الدعوة بلغتها · الساعة · الروابط · الحضور — أخضر/أحمر', icon: 'shield', perms: ['programs.write'], side: true }, /* P100-A5 */
   { href: '/help', label: 'دليل مركز القيادة', hint: 'رحلة البرنامج · أسئلة شائعة', icon: 'question', perms: ['staff'], side: true },
   { href: '/admin/backup', label: 'النسخ الاحتياطي والأرشفة', hint: 'تصدير شامل Excel/JSON وأرشفة البرامج', icon: 'save', perms: ['admin'], side: true },
   { href: '/admin/data-lifecycle', label: 'دورة حياة البيانات', hint: 'معاينة وتفريغ منضبط', icon: 'trash', perms: ['admin'], nav: true, side: true },

@@ -20,6 +20,7 @@ import { normalizeSite } from '../../../../lib/portal/open';
 import { MIAAR_NAMES_AR } from '../../../../lib/miaar/registry';
 import { bankCoverage } from '../../../../lib/miaar/bank';
 import { createInvite, listInvites, setInviteStatus, shareText } from '../../../../lib/miaar/invites';
+import { programLang } from '../../../../lib/preflight/model'; /* P100-A4 */
 import { sendInviteMail, mailFreshLinks, parseEmails } from '../../../../lib/miaar/invite-mail'; /* P76 */
 import { inviteFootprint, cleanupSuggestions, purgeInvites, purgeOrphanSessions, purgeOrphanReports } from '../../../../lib/miaar/cleanup'; /* P77 */
 
@@ -45,6 +46,8 @@ export async function GET(req: Request) {
   /* P68-ب: نسخة المصحّح من التقرير التفصيلي (بنصوص البنود) — للطاقم فقط */
   if (u.searchParams.get('detail')) { const { detailByCode } = await import('../../../../lib/miaar/detail'); const d = await detailByCode(db, String(u.searchParams.get('detail') || '').toUpperCase(), { withText: true }); return d ? NextResponse.json({ success: true, detail: d }, { headers: { 'Cache-Control': 'no-store' } }) : NextResponse.json({ success: false, error: 'not_found' }, { status: 404 }); }
   /* P68-ج: الجهات (الاسم + هل لها شعار) — لاختيار الجهة على بطاقة الدعوة */
+  /* P100-A4: برامج نشطة مع لغتها (من FR_PROGRAMS الآن؛ programs.lang لاحقًا) — الدعوة ترث لغة البرنامج */
+  if (u.searchParams.get('programs')) { const { data } = await db.from('programs').select('id,name_ar,name_en,start_date,end_date').order('start_date', { ascending: false }).limit(60); return NextResponse.json({ success: true, programs: ((data || []) as any[]).map((p) => ({ id: p.id, name_ar: p.name_ar || p.name_en || p.id, start_date: p.start_date || null, end_date: p.end_date || null, lang: programLang({ id: String(p.id) }) })) }); }
   if (u.searchParams.get('orgs')) { const { data } = await db.from('portal_organizations').select('id,name_ar,logo').eq('active', true).order('name_ar').limit(300); return NextResponse.json({ success: true, orgs: ((data || []) as any[]).map((o) => ({ id: o.id, name_ar: o.name_ar, logo: o.logo || null })) }, { headers: { 'Cache-Control': 'no-store' } }); }
   /* P77 «المكنسة»: الاقتراحات + بصمة دعوات بعينها (ids=a,b,c) */
   if (u.searchParams.get('cleanup')) { const ids = String(u.searchParams.get('ids') || '').split(',').filter(Boolean); const [sugg, fp] = await Promise.all([cleanupSuggestions(db), inviteFootprint(db, ids.length ? ids : [])]); return NextResponse.json({ success: true, suggestions: sugg, footprint: fp }, { headers: { 'Cache-Control': 'no-store' } }); }
@@ -62,6 +65,8 @@ export async function POST(req: Request) {
   const j = await readJson(req, { maxBytes: 1024 * 1024 }); if (!j.ok) return bad(j.error, j.status); const b = j.body as Record<string, unknown>;
   const action = String(b.action || '');
   if (action === 'invite_create') {
+    /* P100-A4: لغة الدعوة ترث لغة البرنامج ما لم يُصرَّح بالتجاوز (lang_override) — دعوة فرنسا أُنشئت en واضطررنا لـ SQL */
+    if (typeof b.program_id === 'string' && b.program_id && b.lang_override !== true) { const pl = programLang({ id: b.program_id }); if (pl !== 'ar') b.lang = pl; }
     const r = await createInvite(db, b, user.id, site); if (!r.ok) return bad(r.error);
     /* P76: إرسال فوري بالبريد إن طُلب — شخصية: الروابط المولَّدة للتوّ · جماعية: الرابط العام إلى قائمة emails */
     let mail: any = null;

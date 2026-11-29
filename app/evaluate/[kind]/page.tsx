@@ -29,6 +29,9 @@ const COUNTRIES = [
 const RATING_KINDS = ['RATING_5', 'STARS', 'LIKERT_5'];
 const EXCLUDED_FROM_RATING = ['daily_difficulty'];
 const SCALE_LABELS: Record<number, [string, string]> = { 1: ['ضعيف جدًا', 'Very poor'], 2: ['ضعيف', 'Poor'], 3: ['متوسط', 'Fair'], 4: ['جيد', 'Good'], 5: ['ممتاز', 'Excellent'] };
+/* P100-A6: سؤال الصعوبة نصّه «1 = سهل جدًا … 5 = صعب جدًا» فلا يصلح له سلّم «ضعيف…ممتاز» (اكتُشف في مجموعة فرنسا 29/11) */
+const DIFFICULTY_LABELS: Record<number, [string, string, string]> = { 1: ['سهل جدًا', 'Very easy', 'Très facile'], 2: ['سهل', 'Easy', 'Facile'], 3: ['متوسط', 'Moderate', 'Moyen'], 4: ['صعب', 'Difficult', 'Difficile'], 5: ['صعب جدًا', 'Very difficult', 'Très difficile'] };
+const isDifficultyQ = (q: { question_key?: string | null; text_ar?: string | null; text_en?: string | null }) => q.question_key === 'daily_difficulty' || /صعب جد|very difficult/i.test(`${q.text_ar || ''} ${q.text_en || ''}`);
 
 type Q = { id: string; kind: string; text_ar: string; text_en?: string | null; section_ar?: string | null; section_en?: string | null; is_required?: boolean; options: string[]; max_value?: number | null; question_key?: string | null };
 type Info = { full_name: string; phone: string; email: string; nationality: string; gender: string; accommodation_type: string; country_dial: string };
@@ -151,7 +154,7 @@ export default function GuestEvaluationPage() {
       /* P89-ب: تحت الرابط تأتي الشعب من واجهة /api/evaluation-links (مفتاح الخادم) — جدول classrooms غير مقروء للضيف بعد التحصين S6، فكان اليومي يتعطّل عند «الشعبة» */
       const [qRes, cRes] = await Promise.all([
         db.from('questions').select('*').eq('template_id', activeTemplateId).order('order_index'),
-        link ? Promise.resolve({ data: linkRooms as any[] }) : db.from('classrooms').select('id,code,level,section_name').eq('program_id', programId).order('code'),
+        link ? Promise.resolve({ data: linkRooms as any[] }) : fetch(`/api/evaluation-links?rooms=${encodeURIComponent(programId)}`, { cache: 'no-store' }).then(r => r.json()).then(j => ({ data: (j?.classrooms || []) as any[] })).catch(() => ({ data: [] as any[] })), /* P100-A6: الشعب للضيف عبر الخادم */
       ]);
       if (!on) return;
       setQuestions(((qRes.data || []) as any[]).map(item => ({ ...item, options: Array.isArray(item.options) ? item.options : [] })));
@@ -312,7 +315,7 @@ export default function GuestEvaluationPage() {
   function go(i: number) { setStepErr(''); setStep(i); setReached(r => Math.max(r, i)); }
   function next() { const err = stepErrors(step); if (err) { setStepErr(err); return; } if (step === 0 && (qLoading || !questions.length)) { setStepErr(qLoading ? t('loading') : t('noTemplate')); return; } go(Math.min(N - 1, step + 1)); }
   function prev() { setStepErr(''); setStep(s => Math.max(0, s - 1)); }
-  const scaleLabel = (q: Q, v: number) => q.kind === 'LIKERT_5' && kind === 'end' ? (lang === 'fr' ? LIKERT_FR : lang === 'en' ? LIKERT_EN : LIKERT_AR)[5 - v] : lang === 'fr' ? SCALE_FR[v] : SCALE_LABELS[v]?.[lang === 'en' ? 1 : 0];
+  const scaleLabel = (q: Q, v: number) => q.kind === 'LIKERT_5' && kind === 'end' ? (lang === 'fr' ? LIKERT_FR : lang === 'en' ? LIKERT_EN : LIKERT_AR)[5 - v] : isDifficultyQ(q) ? DIFFICULTY_LABELS[v]?.[lang === 'fr' ? 2 : lang === 'en' ? 1 : 0] : lang === 'fr' ? SCALE_FR[v] : SCALE_LABELS[v]?.[lang === 'en' ? 1 : 0]; /* P100-A6 */
 
   return shell(<>
     {lockCard}
@@ -332,7 +335,12 @@ export default function GuestEvaluationPage() {
           {field(t('nationality'), false, <input value={info.nationality} onChange={e => setInfo({ ...info, nationality: e.target.value })} />)}
           {field(t('gender'), kind !== 'end', <div className="fl-pills">{[['ذكر', t('male')], ['أنثى', t('female')]].map(([v, l]) => <button type="button" key={v} className={`fl-pill ${info.gender === v ? 'on' : ''}`} onClick={() => setInfo({ ...info, gender: v })}><span className="fl-k">{info.gender === v && <Icon name="check" size={12} />}</span>{l}</button>)}</div>)}
           {kind === 'final' && field(t('accommodation'), !link, <select value={info.accommodation_type} onChange={e => setInfo({ ...info, accommodation_type: e.target.value })}>
-            <option value="">{t('choose')}</option><option value="فندق المنار">{lang === 'ar' ? 'فندق المنار' : 'Al-Manar Hotel'}</option><option value="شقق الإسكان العزيزية">{lang === 'ar' ? 'شقق الإسكان العزيزية' : 'Al-Aziziyah Housing'}</option><option value="سكن خاص">{lang === 'ar' ? 'سكن خاص' : 'Private accommodation'}</option>
+            <option value="">{t('choose')}</option>
+            {/* P100-A6: خيارات السكن حسب البرنامج — مجموعة فرنسا في المدينة لا مكّة؛ القيم المحفوظة عربيّة كما كانت */}
+            {(FR_PROGRAMS.includes(programId)
+              ? [['سكن البرنامج', 'Program accommodation', 'Hébergement fourni par le programme'], ['فندق', 'Hotel', 'Hôtel'], ['سكن خاص', 'Private accommodation', 'Logement privé']]
+              : [['فندق المنار', 'Al-Manar Hotel', 'Hôtel Al-Manar'], ['شقق الإسكان العزيزية', 'Al-Aziziyah Housing', 'Résidence Al-Aziziyah'], ['سكن خاص', 'Private accommodation', 'Logement privé']]
+            ).map(([v, en, fr]) => <option key={v} value={v}>{lang === 'ar' ? v : lang === 'fr' ? fr : en}</option>)}
           </select>)}
           {!link && field(t('program'), true, <select data-testid="ev-program" value={programId} onChange={e => setProgramId(e.target.value)}><option value="">{t('choose')}</option>{programs.map(p => <option key={p.id} value={p.id}>{L(p.name_ar, p.name_en)}</option>)}</select>)}
           {!link && kind === 'daily' && field(t('classroom'), true, <select value={classroomId} onChange={e => setClassroomId(e.target.value)}><option value="">{t('choose')}</option>{classrooms.map(c => <option key={c.id} value={c.id}>{c.section_name ? `${c.code} · ${c.section_name}` : c.code}</option>)}</select>)}
