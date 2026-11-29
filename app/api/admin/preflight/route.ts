@@ -43,7 +43,7 @@ async function collect(db: any, pid: string, site: string): Promise<PfInput | nu
   const [enrollments, classrooms, invites, cfg, clockEvents, lastDone, links, sessions, mailRows, marksRow, testRow] = await Promise.all([
     safe<any[]>(db.from('portal_enrollments').select('email,status,placement_level,classroom_id').eq('program_id', pid).limit(2000), []),
     safe<any[]>(db.from('classrooms').select('id,program_id,trainer_id,code').eq('program_id', pid), []),
-    safe<any[]>(db.from('placement_invites').select('id,code,kind,label_ar,lang,program_id,expires_at,closed_at').or(`program_id.eq.${pid},label_ar.ilike.%${String(program.name_ar || '').slice(0, 12).replace(/[%,()]/g, '')}%`).limit(50), []),
+    safe<any[]>(db.from('placement_invites').select('id,code,kind,label_ar,lang,program_id,expires_at,status').eq('program_id', pid).limit(50), []),  /* P100-A5 إصلاح: العمود status لا closed_at (كان الاستعلام يفشل صامتًا → «لا دعوة مرتبطة») */
     safe<any>(db.from('program_clock_config').select('enabled').eq('id', 1).maybeSingle(), null),
     safe<any[]>(db.from('program_clock_events').select('kind,due_date,status,done_at,result').eq('program_id', pid), []),
     safe<any[]>(db.from('program_clock_events').select('done_at').eq('status', 'done').order('done_at', { ascending: false }).limit(1), []),
@@ -53,12 +53,12 @@ async function collect(db: any, pid: string, site: string): Promise<PfInput | nu
     safe<any>(db.from('miaar_settings').select('value').eq('key', marksKey(pid)).maybeSingle(), null),
     safe<any>(db.from('miaar_settings').select('value').eq('key', TEST_KEY(pid)).maybeSingle(), null),
   ]);
-  const inviteIds = (invites || []).filter((i: any) => !i.closed_at).map((i: any) => i.id);
+  const inviteIds = (invites || []).map((i: any) => i.id);  /* الدعوات المغلقة تبقى في الحساب — نتائجها قائمة */
   const recipients = inviteIds.length ? await safe<any[]>(db.from('placement_invite_recipients').select('invite_id,email,mailed_at,opened_at,started_at,report_id').in('invite_id', inviteIds).limit(2000), []) : [];
   const sentOk = (mailRows || []).filter((m: any) => ['sent', 'delivered', 'read', 'done'].includes(String(m.status)));
   const lastOk = sentOk.map((m: any) => String(m.created_at)).sort().pop() || null;
   return {
-    program, enrollments, classrooms, invites: (invites || []).filter((i: any) => !i.closed_at), recipients,
+    program, enrollments, classrooms, invites: (invites || []).map((i: any) => ({ ...i, closed_at: i.status === 'closed' ? 'closed' : null })), recipients,
     clockEnabled: cfg ? cfg.enabled !== false : false, clockEvents, clockLastRunAt: lastDone?.[0]?.done_at || null,
     links, sessions,
     mail: { total7d: (mailRows || []).length, failed7d: (mailRows || []).filter((m: any) => m.status === 'failed').length, lastOkAt: lastOk },
