@@ -482,6 +482,7 @@ function Glyph({ g, small }: { g: GlyphKey; small?: boolean }) {
   const W = small ? 88 : 220, Hh = small ? 62 : 154;
   if (g === 'khaa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="106" cy="14" r="9" fill="#E8795C" /></svg>;
   if (g === 'dhal') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M134 44 Q94 68 66 106 Q60 124 86 126 L152 126" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" /><circle cx="104" cy="16" r="9" fill="#E8795C" /></svg>;
+  if (g === 'raa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M20 96 L180 96" stroke="#3A1F36" strokeOpacity="0.25" strokeWidth="3" strokeDasharray="8 8" /><path d="M126 30 Q134 86 100 114 Q78 132 48 126" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   if (g === 'dal') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M134 34 Q94 58 66 96 Q60 114 86 116 L152 116" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   if (g === 'haa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /></svg>;
   if (g === 'jeem') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="96" cy="102" r="9" fill="#E8795C" /></svg>;
@@ -549,7 +550,7 @@ function Harf(p: Ctx) {
       <Bar items={acts.map(x => ACT_NAMES[x.kind])} at={ai} />
       {a.kind === 'morph' && <HarfMorph {...p} onDone={onDone} />}
       {a.kind === 'trace' && (a.choose ? <TraceChoose key={ai} {...p} A={a} onDone={star} /> : <Trace key={ai} p={p} strokes={a.strokes} onDone={star} />)}
-      {a.kind === 'hear' && <Hear key={ai} p={p} items={a.items} onDone={onDone} letter={a.letter} name={a.name} />}
+      {a.kind === 'hear' && <Hear key={ai} p={p} items={a.items} onDone={onDone} letter={a.letter} name={a.name} anywhere={a.anywhere} />}
       {a.kind === 'name' && <NameLetter key={ai} p={p} re={a.letterRe} fallback={a.fallback} onDone={onDone} />}
       {a.kind === 'color' && <ColorLetter key={ai} p={p} A={a} onDone={onDone} />}
       {a.kind === 'pair' && <Pair key={ai} {...p} A={a} onDone={onDone} />}

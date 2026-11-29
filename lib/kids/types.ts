@@ -2,7 +2,7 @@ import type { TalkScript } from './talk';
 /* بَيان (هـ-6-ج) — نموذج بيانات الجلسة الموحّد. كل جلسة (البيت، السوق، …) ملف بيانات يملأ هذا الشكل،
  * ومحرّك BayanSession يعرضه. كل النصوص المنطوقة وفق «قاعدة الوقف» (kids/bible/voices.md). */
 
-export type Speaker = 'لؤلؤ' | 'جدّ سالم' | 'ياسين' | 'أَميرَة' | 'مُحَمَّد' | 'حَرْف' | 'البائع' | 'الرجل' | 'أَبْ' | 'أُمّْ' | 'الْمُعَلِّمَة' | 'أَثير' | 'الْإِمامْ' | 'الْفَلّاحْ' | 'الْأَطْفالْ' | 'الْجَميعْ' | 'عُمَر وَنُور وَيُوسُف';
+export type Speaker = 'لؤلؤ' | 'جدّ سالم' | 'ياسين' | 'أَميرَة' | 'مُحَمَّد' | 'حَرْف' | 'البائع' | 'الرجل' | 'أَبْ' | 'أُمّْ' | 'الْمُعَلِّمَة' | 'أَثير' | 'الْإِمامْ' | 'الْفَلّاحْ' | 'الْأَطْفالْ' | 'الْجَميعْ' | 'عُمَر وَنُور وَيُوسُف' | 'الْجَدَّة';
 
 export interface Line { who: Speaker; text: string; audio?: string }
 export interface Panel { n: number; lines: Line[]; /** مؤثّر صوتيّ يُشغَّل قبل سطور اللوحة (مثل الأذان من بعيد) */ sfx?: string }
@@ -20,7 +20,7 @@ export type HarfActivity =
   /** تتبّع: ضربات حرف الجلسة — أو (المراجعة، الأسبوع 6) اختيار حرف من `choose` ثمّ تتبّعه */
   | { kind: 'trace'; strokes: string[]; choose?: { g: GlyphKey; name: string; strokes: string[] }[]; prompt?: Said }
   /** أسمع الصوت: «هل تبدأ بـ…» — letter/name اختياريّان لجلسة المراجعة (حرف الجولة غير حرف الجلسة) */
-  | { kind: 'hear'; items: SoundItem[]; letter?: string; name?: string }
+  | { kind: 'hear'; items: SoundItem[]; letter?: string; name?: string; /** الراء (الأسبوع 9): الصوت في أيّ موضع من الكلمة («هَلْ فيها راءْ؟») لا في أوّلها فقط */ anywhere?: boolean }
   /** صُنْدوقُ الْحُروفْ (الأسبوع 6 — المراجعة): بطاقة كلمة (صورة أو رمز + صوتها) والطفل يلمس صندوق حرفها الأوّل من `boxes` */
   | { kind: 'sort'; boxes: { g: GlyphKey; char: string; name: string }[]; items: { w: string; emoji: string; img?: string; audio: string; box: GlyphKey }[]; prompt: Said; good: Said; retry: Said; done: Said }
   | { kind: 'name'; letterRe: string; fallback: string }
@@ -30,7 +30,7 @@ export type HarfActivity =
   | { kind: 'pair'; from: GlyphKey; fromName?: string /* اسم الأخت بلا نقطة تحت الشكل (الافتراضيّ: حاءْ) */; prompt: Said; fromSound: string; toSound: string; rounds: number; done: Said };
 
 /** رسوم الحروف المتاحة في المحرّك (Glyph) */
-export type GlyphKey = 'baa' | 'alif' | 'taa' | 'thaa' | 'jeem' | 'haa' | 'khaa' | 'dal' | 'dhal';
+export type GlyphKey = 'baa' | 'alif' | 'taa' | 'thaa' | 'jeem' | 'haa' | 'khaa' | 'dal' | 'dhal' | 'raa';
 
 /** نَشيدُ الْجَلْسَة (اقتراح المالك 28/11 — NASHEED-JALSA-PROPOSAL.md): 4 أبيات على إيقاع «دُمْ تَكْ تَكْ» وقافية واحدة.
  *  الدرجة أ: الطفل يُصَفِّق الإيقاع مع الأبيات الثلاثة (نقاط تُضيء) · الدرجة ب: البيت الرابع ناقص كلمته الأخيرة، 3 بطاقات: fits='yes' توزن وتصحّ معنًى · 'rhyme' توزن ولا تصحّ · 'no' لا توزن.
@@ -50,7 +50,8 @@ export interface Nasheed {
 /** عنصر صوتي عامّ: كلمة + مفتاح صوتها ('common:' = من /kids/common/audio) + هل تبدأ بحرف اليوم */
 export interface SoundItem { w: string; emoji: string; audio: string; yes: boolean;
   /** المراجعة: حرف مختلف لكلّ جولة في «أسمع الصوت» — السؤال منطوق بصوت لؤلؤ («هَلْ تَبْدَأُ بِباءْ؟») */
-  letter?: string; name?: string; ask?: Said }
+  letter?: string; name?: string; ask?: Said;
+  /** الراء: موضع الصوت يُقال بعد الإجابة الصحيحة («في الْأَوَّلْ!» / «في الْآخِرْ!») بدل «أَحْسَنْتْ» المشترك */ where?: Said }
 
 /** ألعاب المحطّة 4 (بنك هـ-6-د). الأولى في المصفوفة هي اللعبة الرئيسة وتحمل جولة «لؤلؤ تخطئ» */
 export type Game =
@@ -69,7 +70,7 @@ export type Game =
   /** نلوّن حسب الكلمة (الأسبوع 4): مشهد خطّي + المشهد نفسه ملوّنًا؛ لؤلؤ تقول الكلمة (ask + صوت الكلمة)، الطفل يلمس الشيء في المشهد فيتلوّن (يُكشَف من الصورة الملوّنة) ويُقال ok؛ لمس غيره → near */
   | { kind: 'paint'; title: string; line: string; color: string; items: { key: string; w: string; audio: string; box: { x: number; y: number; w: number; h: number }; ok: Said }[]; prompt: Said; ask: Said; near: Said; done: Said }
   /** صَيْدُ الْكَلِمَةْ (الأسبوع 5): فوانيس تصعد في سماء المشهد (img خلفيّة)، على كلّ فانوس صورة وكلمة؛ الطفل يصطاد ما يبدأ بحرف اليوم (yes). ثمّ جولة «لؤلؤ تخطئ»: تدّعي أنّ كلمة (mistake.w) تبدأ بالحرف والطفل يصحّح */
-  | { kind: 'catch'; title: string; img: string; items: SoundItem[]; prompt: Said; mistake: { w: string; say: Said } }
+  | { kind: 'catch'; title: string; img: string; items: SoundItem[]; prompt: Said; mistake: { w: string; say: Said }; /** الراء: الصوت في أيّ موضع («فيها راءْ») */ anywhere?: boolean }
   /** اِرْسَمْ ما سَمِعْتْ (الأسبوع 5): لؤلؤ تقول الكلمة بلا صورة، الطفل يرسم بإصبعه، ثمّ تُكشَف بطاقة الكلمة بجانب رسمه (بلا تقييم آليّ)؛ الرسم يُحفَظ محلّيًّا لبطاقة وليّ الأمر */
   | { kind: 'draw'; title: string; prompt: Said; rounds: { key: string; w: string; audio: string; img: string; done: Said }[] };
 

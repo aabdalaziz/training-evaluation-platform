@@ -83,7 +83,7 @@ export function Trace({ p, strokes, onDone }: { p: ActCtx; strokes: string[]; on
 }
 
 /* ═══════════ ح3) أسمع الصوت ═══════════ */
-export function Hear({ p, items, onDone, letter, name }: { p: ActCtx; items: SoundItem[]; onDone: () => void; letter?: string; name?: string }) {
+export function Hear({ p, items, onDone, letter, name, anywhere }: { p: ActCtx; items: SoundItem[]; onDone: () => void; letter?: string; name?: string; anywhere?: boolean }) {
   const LCH = letter ?? p.S.meta.letter; const LNM = name ?? p.S.harf.name;
   const say = useSay(p);
   const [i, setI] = useState(0);
@@ -99,16 +99,20 @@ export function Hear({ p, items, onDone, letter, name }: { p: ActCtx; items: Sou
   const answer = (yes: boolean) => {
     if (!it || busy.current) return; busy.current = true;
     p.stopWaiting();
-    if (yes === it.yes) { setFlash('ok'); setScore(s => s + 1); p.lulu('correct', 'cheer', () => { setFlash(null); busy.current = false; if (i + 1 < items.length) setI(i + 1); else onDone(); }, 'cheer'); }
+    if (yes === it.yes) {
+      setFlash('ok'); setScore(s => s + 1);
+      const next = () => { setFlash(null); busy.current = false; if (i + 1 < items.length) setI(i + 1); else onDone(); };
+      if (it.where) p.luluSay(it.where.text, it.where.audio, 'cheer', next); else p.lulu('correct', 'cheer', next, 'cheer'); // الراء: موضع الصوت
+    }
     else { setFlash('no'); p.lulu('tryagain', 'think', () => { setFlash(null); busy.current = false; hearIt(); }, 'encourage'); }
   };
   return (
     <div className="ac ac-hear">
-      <p className="by-speech">{it?.ask ? it.ask.text : <>{COMMON.hear.text} <b>{N}</b></>}</p>
+      <p className="by-speech">{it?.ask ? it.ask.text : anywhere ? <>اِسْمَعِ الْكَلِمَةْ… هَلْ فيها <b>{N}</b>؟</> : <>{COMMON.hear.text} <b>{N}</b></>}</p>
       <Stars n={score} of={items.length} />
       <button className={`ac-bigcard ${flash || ''}`} onClick={hearIt} aria-label="اسمع مرّة أخرى"><span className="em">{it?.emoji}</span><span className="spk">🔊</span></button>
       <div className="by-choices row">
-        <button className="by-opt" onClick={() => answer(true)}>نَعَمْ، تَبْدَأُ بِـ«{L}» 👍</button>
+        <button className="by-opt" onClick={() => answer(true)}>{anywhere ? <>نَعَمْ، فيها «{L}» 👍</> : <>نَعَمْ، تَبْدَأُ بِـ«{L}» 👍</>}</button>
         <button className="by-opt" onClick={() => answer(false)}>لا 👎</button>
       </div>
     </div>
@@ -510,11 +514,11 @@ export function Catch({ p, G, onDone }: { p: ActCtx; G: Extract<Game, { kind: 'c
       </div>
       {phase === 'lulu' && (
         <div className="by-choices row">
-          <button className="by-opt" onClick={() => judge(false)}>لا يا لُؤْلُؤ… {G.mistake.w} لا تَبْدَأُ بِـ{p.S.meta.letter} ✋</button>
+          <button className="by-opt" onClick={() => judge(false)}>لا يا لُؤْلُؤ… {G.mistake.w} {G.anywhere ? <>لَيْسَ فيها «{p.S.meta.letter}»</> : <>لا تَبْدَأُ بِـ{p.S.meta.letter}</>} ✋</button>
           <button className="by-opt" onClick={() => judge(true)}>نَعَمْ أَصَبْتِ 👍</button>
         </div>
       )}
-      <p className="by-muted">اِلْمِسِ الْفانوسَ الَّذي تَبْدَأُ كَلِمَتُهُ بِحَرْفِ الْيَوْمْ</p>
+      <p className="by-muted">{G.anywhere ? 'اِلْمِسِ الْفانوسَ الَّذي في كَلِمَتِهِ حَرْفُ الْيَوْمْ… في أَوَّلِها أَوْ وَسَطِها أَوْ آخِرِها' : 'اِلْمِسِ الْفانوسَ الَّذي تَبْدَأُ كَلِمَتُهُ بِحَرْفِ الْيَوْمْ'}</p>
     </div>
   );
 }

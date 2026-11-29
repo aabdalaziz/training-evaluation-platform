@@ -1,4 +1,4 @@
-/* بَيان (هـ-6-ج) — سجلّ الجلسات التجريبية بترتيب المنهج: البيت (ا) ثم السوق (ب) ثم المدرسة (ت) ثم المدرسة 2 (ت ب) ثم الحديقة (ث) ثم المسجد (ج) والمسجد ب */
+/* بَيان (هـ-6-ج) — سجلّ الجلسات التجريبية بترتيب المنهج: البيت (ا) ثم السوق (ب) ثم المدرسة (ت) ثم المدرسة 2 (ت ب) ثم الحديقة (ث) ثم المسجد (ج) والمسجد ب … حتى بيت الجدّة (ر) */
 import type { SessionData } from './types';
 import { BAYT } from './bayt';
 import { SOUQ } from './souq';
@@ -13,8 +13,9 @@ import { MAZRAA2 } from './mazraa2';
 import { SHUKR } from './shukr';
 import { BAHR } from './bahr';
 import { BAHR2 } from './bahr2';
+import { JADDA_S } from './jadda';
 
-export const SESSIONS: SessionData[] = [BAYT, SOUQ, MADRASA, MADRASA2, HADIQA, HADIQA2, MASJID, MASJID2, MAZRAA, MAZRAA2, SHUKR, BAHR, BAHR2].sort((a, b) => a.meta.order - b.meta.order);
+export const SESSIONS: SessionData[] = [BAYT, SOUQ, MADRASA, MADRASA2, HADIQA, HADIQA2, MASJID, MASJID2, MAZRAA, MAZRAA2, SHUKR, BAHR, BAHR2, JADDA_S].sort((a, b) => a.meta.order - b.meta.order);
 export const DEFAULT_SESSION = SESSIONS[0];
 export const getSession = (slug: string | undefined): SessionData | undefined => SESSIONS.find(s => s.slug === slug);
 export const STATIONS = [
