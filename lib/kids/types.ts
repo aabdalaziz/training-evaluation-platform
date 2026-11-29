@@ -30,7 +30,7 @@ export type HarfActivity =
   | { kind: 'pair'; from: GlyphKey; prompt: Said; fromSound: string; toSound: string; rounds: number; done: Said };
 
 /** رسوم الحروف المتاحة في المحرّك (Glyph) */
-export type GlyphKey = 'baa' | 'alif' | 'taa' | 'thaa' | 'jeem' | 'haa' | 'khaa';
+export type GlyphKey = 'baa' | 'alif' | 'taa' | 'thaa' | 'jeem' | 'haa' | 'khaa' | 'dal';
 
 /** نَشيدُ الْجَلْسَة (اقتراح المالك 28/11 — NASHEED-JALSA-PROPOSAL.md): 4 أبيات على إيقاع «دُمْ تَكْ تَكْ» وقافية واحدة.
  *  الدرجة أ: الطفل يُصَفِّق الإيقاع مع الأبيات الثلاثة (نقاط تُضيء) · الدرجة ب: البيت الرابع ناقص كلمته الأخيرة، 3 بطاقات: fits='yes' توزن وتصحّ معنًى · 'rhyme' توزن ولا تصحّ · 'no' لا توزن.
