@@ -27,10 +27,10 @@ export type HarfActivity =
   /** نلوّن (الأسبوع 3 ب): «لَوِّنِ الحرف» — كلمة كبيرة حرفًا حرفًا، الطفل يلمس كلّ حرف يوم فيتلوّن */
   | { kind: 'color'; words: { w: string; audio: string }[]; prompt: Said; done: Said }
   /** ضَعِ النُّقْطَة (الأسبوع 7 ب): الأختان — حرف اليوم (glyph الجلسة) وأخته بلا نقطة `from`؛ لمس فوق الحرف يضع النقطة ويُسمَع `toSound`، ولمسها يزيلها ويُسمَع `fromSound`؛ `rounds` ذهابًا وإيابًا ثمّ `done` */
-  | { kind: 'pair'; from: GlyphKey; prompt: Said; fromSound: string; toSound: string; rounds: number; done: Said };
+  | { kind: 'pair'; from: GlyphKey; fromName?: string /* اسم الأخت بلا نقطة تحت الشكل (الافتراضيّ: حاءْ) */; prompt: Said; fromSound: string; toSound: string; rounds: number; done: Said };
 
 /** رسوم الحروف المتاحة في المحرّك (Glyph) */
-export type GlyphKey = 'baa' | 'alif' | 'taa' | 'thaa' | 'jeem' | 'haa' | 'khaa' | 'dal';
+export type GlyphKey = 'baa' | 'alif' | 'taa' | 'thaa' | 'jeem' | 'haa' | 'khaa' | 'dal' | 'dhal';
 
 /** نَشيدُ الْجَلْسَة (اقتراح المالك 28/11 — NASHEED-JALSA-PROPOSAL.md): 4 أبيات على إيقاع «دُمْ تَكْ تَكْ» وقافية واحدة.
  *  الدرجة أ: الطفل يُصَفِّق الإيقاع مع الأبيات الثلاثة (نقاط تُضيء) · الدرجة ب: البيت الرابع ناقص كلمته الأخيرة، 3 بطاقات: fits='yes' توزن وتصحّ معنًى · 'rhyme' توزن ولا تصحّ · 'no' لا توزن.

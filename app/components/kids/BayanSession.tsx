@@ -285,7 +285,7 @@ function Pair(p: Ctx & { A: Extract<HarfActivity, { kind: 'pair' }>; onDone: () 
       <div className="by-pairbox" role="button" aria-label={dot ? S.harf.name : 'بلا نقطة'} onClick={toggle}>
         <div className="by-pairdot" aria-hidden>{!dot && n < need && <span className="hint">اِلْمِسْ هُنا ☝️</span>}</div>
         <Glyph g={dot ? S.harf.glyph : A.from} />
-        <b className={dot ? 'on' : ''}>{dot ? S.harf.name : A.prompt.text.includes('حاء') ? 'حاءْ' : '…'}</b>
+        <b className={dot ? 'on' : ''}>{dot ? S.harf.name : A.fromName ?? (A.prompt.text.includes('حاء') ? 'حاءْ' : '…')}</b>
       </div>
       <div className="ac-stars" aria-label={`${n} من ${need}`}>{Array.from({ length: need }, (_, i) => <span key={i} className={i < n ? 'on' : ''}>★</span>)}</div>
       <p className="by-muted">اِلْمِسْ فَوْقَ الْحَرْفِ لِتَضَعَ النُّقْطَةْ… وَالْمِسْها لِتُزيلَها · {n} / {need}</p>
@@ -481,6 +481,7 @@ function Story(p: Ctx) {
 function Glyph({ g, small }: { g: GlyphKey; small?: boolean }) {
   const W = small ? 88 : 220, Hh = small ? 62 : 154;
   if (g === 'khaa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="106" cy="14" r="9" fill="#E8795C" /></svg>;
+  if (g === 'dhal') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M134 44 Q94 68 66 106 Q60 124 86 126 L152 126" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" /><circle cx="104" cy="16" r="9" fill="#E8795C" /></svg>;
   if (g === 'dal') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M134 34 Q94 58 66 96 Q60 114 86 116 L152 116" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   if (g === 'haa') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /></svg>;
   if (g === 'jeem') return <svg viewBox="0 0 200 140" width={W} height={Hh} aria-hidden><path d="M62 38 Q118 30 150 46" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><path d="M150 46 Q60 70 44 84 Q24 110 60 128 Q110 146 160 110" fill="none" stroke="#3A1F36" strokeWidth="14" strokeLinecap="round" /><circle cx="96" cy="102" r="9" fill="#E8795C" /></svg>;
