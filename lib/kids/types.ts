@@ -48,7 +48,9 @@ export interface Nasheed {
 }
 
 /** عنصر صوتي عامّ: كلمة + مفتاح صوتها ('common:' = من /kids/common/audio) + هل تبدأ بحرف اليوم */
-export interface SoundItem { w: string; emoji: string; audio: string; yes: boolean }
+export interface SoundItem { w: string; emoji: string; audio: string; yes: boolean;
+  /** المراجعة: حرف مختلف لكلّ جولة في «أسمع الصوت» — السؤال منطوق بصوت لؤلؤ («هَلْ تَبْدَأُ بِباءْ؟») */
+  letter?: string; name?: string; ask?: Said }
 
 /** ألعاب المحطّة 4 (بنك هـ-6-د). الأولى في المصفوفة هي اللعبة الرئيسة وتحمل جولة «لؤلؤ تخطئ» */
 export type Game =
@@ -58,7 +60,7 @@ export type Game =
   | { kind: 'missing'; title: string; rounds: number }
   | { kind: 'listen'; title: string; rounds: number; /** المراجعة: بطاقات من جلسات سابقة بدل مفردات اليوم */ pool?: VocabItem[] }
   | { kind: 'clap'; title: string; items: { w: string; audio: string; syllables: string[] }[] }
-  | { kind: 'jump'; title: string; items: SoundItem[]; /** المراجعة: نصّ الهدف بدل حرف الجلسة («جيمْ أَوْ حاءْ أَوْ خاءْ») */ target?: string }
+  | { kind: 'jump'; title: string; items: SoundItem[]; /** المراجعة: نصّ الهدف بدل حرف الجلسة («أَلِفْ أَوْ تاءْ أَوْ جيمْ») */ target?: string; /** المراجعة: تعليمة لؤلؤ المنطوقة بدل المشتركة */ intro?: Said }
   | { kind: 'basket'; title: string; items: SoundItem[] }
   /** نكتشف (الأسبوع 3): «ابحث عن الحرف في بيتك» — أشياء حقيقيّة يحضرها الطفل، بلا كاميرا؛ prompt/done بصوت لؤلؤ */
   | { kind: 'discover'; title: string; img: string; items: SoundItem[]; prompt: Said; done: Said }

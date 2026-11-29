@@ -23,6 +23,7 @@ const BAYT    = { w: 'بَيْتْ',    emoji: '🏠', audio: BA('w-bayt') };
 const TAMR    = { w: 'تَمْرْ',    emoji: '🌴', audio: SQ('w-tamr') };
 
 const THAWB   = { w: 'ثَوْبْ',    emoji: '👕', audio: HD('w-thawb') };
+const THALATHA= { w: 'ثَلاثَةْ',  emoji: '3️⃣', audio: HD('w-thalatha') };
 
 const JAMAL   = { w: 'جَمَلْ',    emoji: '🐪', audio: M7('w-jamal') };
 const JARAS   = { w: 'جَرَسْ',    emoji: '🔔', audio: M7('w-jaras') };
@@ -145,7 +146,16 @@ export const SHUKR: SessionData = {
         retry:  { text: 'اِسْمَعْ أَوَّلَ صَوْتْ… ثُمَّ ابْحَثْ عَنْ حَرْفِهْ!', audio: 'h-sort-retry' },
         done:   { text: 'سَبْعُ كَلِماتٍ في سَبْعَةِ صَناديقْ! أَنْتَ تَعْرِفُ أَصْدِقائي كُلَّهُمْ!', audio: 'h-sort-done' } },
       // الأختان ح/خ (تثبيت الجلسة 10): 3 نعم (خ) و3 لا (ح) — والتمييز ت/ث داخل صندوق الحروف (تَمْر/ثَوْب)
-      { kind: 'hear', letter: 'خ', name: 'خاءْ', items: [{ ...KHARUF, yes: true }, { ...HALIB, yes: false }, { ...KHIYAR, yes: true }, { ...HAMAMA, yes: false }, { ...KHUBZ, yes: true }, { ...HISAN, yes: false }] },
+      // أَسْمَعُ الصَّوْتْ — 7 جولات، حرف مختلف كلّ جولة (لؤلؤ تنطق السؤال) · 4 نعم / 3 لا (الأخوات: ب/ت · ت/ث · ح/خ)
+      { kind: 'hear', letter: 'ا ب ت ث ج ح خ', name: 'أَصْدِقائي السَّبْعَةْ', items: [
+        { ...UMM,      yes: true,  letter: 'ا', name: 'أَلِفْ', ask: { text: 'اِسْمَعِ الْكَلِمَةْ… هَلْ تَبْدَأُ بِأَلِفْ؟', audio: 'h-ask-alif' } },
+        { ...TAMR,     yes: false, letter: 'ب', name: 'باءْ',  ask: { text: 'وَهٰذِهْ… هَلْ تَبْدَأُ بِباءْ؟', audio: 'h-ask-baa' } },
+        { ...THAWB,    yes: false, letter: 'ت', name: 'تاءْ',  ask: { text: 'اِنْتَبِهْ… هَلْ تَبْدَأُ بِتاءْ؟', audio: 'h-ask-taa' } },
+        { ...THALATHA, yes: true,  letter: 'ث', name: 'ثاءْ',  ask: { text: 'وَالْآنْ… هَلْ تَبْدَأُ بِثاءْ؟', audio: 'h-ask-thaa' } },
+        { ...JAMAL,    yes: true,  letter: 'ج', name: 'جيمْ',  ask: { text: 'اِسْمَعْ جَيِّدًا… هَلْ تَبْدَأُ بِجيمْ؟', audio: 'h-ask-jeem' } },
+        { ...KHARUF,   yes: false, letter: 'ح', name: 'حاءْ',  ask: { text: 'وَهٰذِهِ الْكَلِمَةْ… هَلْ تَبْدَأُ بِحاءْ؟', audio: 'h-ask-haa' } },
+        { ...KHUBZ,    yes: true,  letter: 'خ', name: 'خاءْ',  ask: { text: 'الْأَخيرَةْ! هَلْ تَبْدَأُ بِخاءْ؟', audio: 'h-ask-khaa' } },
+      ] },
       // حَرْفُكَ الْمُفَضَّلْ: يختار حرفًا من السبعة ويتتبّعه بضربات جلسته
       { kind: 'trace', strokes: [...ST.khaa], prompt: { text: 'اِخْتَرْ حَرْفَكَ الْمُفَضَّلْ مِنَ السَّبْعَةْ… وَارْسُمْهُ لي بِإِصْبَعِكْ!', audio: 'h-trace' },
         choose: [
@@ -156,8 +166,8 @@ export const SHUKR: SessionData = {
     intro: { text: 'أَنا حَرْفْ! الْيَوْمَ لا أُقَدِّمُ حَرْفًا جَديدًا… بَلْ أَدْعو أَصْدِقائي السَّبْعَةْ! أَلِفْ… باءْ… تاءْ… ثاءْ… جيمْ… حاءْ… خاءْ! هَلْ تَذْكُرُهُمْ كُلَّهُمْ؟ هَيّا نَرى!', audio: 'h-intro' },
     words: [{ w: 'هَدِيَّةْ', emoji: '🎁', audio: 'w-hadiyya' }, { w: 'بِطاقَةْ', emoji: '💌', audio: 'w-bitaqa' }, { w: 'حَفْلَةْ', emoji: '🎈', audio: 'w-hafla' }, { w: 'صُنْدوقْ', emoji: '📦', audio: 'w-sunduq' }],
     harakat: {
-      text: 'تَذْكُرُ الْفَتْحَةَ وَالضَّمَّةَ وَالْكَسْرَةْ؟ بَ… بابْ. خُ… خُبْزْ. بِ… بِطاقَةْ.', audio: 'h-harakat',
-      items: [{ h: 'بَ', name: 'فتحة', color: '#E8795C', w: 'بابْ' }, { h: 'خُ', name: 'ضمّة', color: '#D9A866', w: 'خُبْزْ' }, { h: 'بِ', name: 'كسرة', color: '#5EA8A0', w: 'بِطاقَةْ' }],
+      text: 'تَذْكُرُ الْفَتْحَةَ وَالضَّمَّةَ وَالْكَسْرَةْ؟ أَ… أَبْ. تُ… تُفّاحَةْ. حِ… حِصانْ.', audio: 'h-harakat',
+      items: [{ h: 'أَ', name: 'فتحة', color: '#E8795C', w: 'أَبْ' }, { h: 'تُ', name: 'ضمّة', color: '#D9A866', w: 'تُفّاحَةْ' }, { h: 'حِ', name: 'كسرة', color: '#5EA8A0', w: 'حِصانْ' }],
     },
   },
   vocab: [
@@ -178,9 +188,11 @@ export const SHUKR: SessionData = {
       luluMistake: { word: 'sunduq', onto: 'hadiyya' } },
     // كلّ ما يلي بمفردات المراجعة (14 كلمة من رحلتنا)
     { kind: 'listen', title: 'اِسْمَعْ وَاخْتَرْ: كَلِماتُ رِحْلَتِنا', rounds: 6, pool: REVIEW_POOL },
-    { kind: 'jump', title: 'الْجَسَدُ يَلْعَبْ: اِقْفِزْ إِذا سَمِعْتَ جيمْ أَوْ حاءْ أَوْ خاءْ', target: 'ج · ح · خ', items: [
-      { ...JARAS, yes: true }, { ...TAMR, yes: false }, { ...HISAN, yes: true }, { ...BAB, yes: false },
-      { ...KHUBZ, yes: true }, { ...THAWB, yes: false }, { ...JAMAL, yes: true }, { ...AB, yes: false },
+    { kind: 'jump', title: 'الْجَسَدُ يَلْعَبْ: اِقْفِزْ إِذا سَمِعْتَ أَلِفْ أَوْ تاءْ أَوْ جيمْ', target: 'ا · ت · ج',
+      intro: { text: 'قِفْ! اِقْفِزْ إِذا سَمِعْتَ كَلِمَةً تَبْدَأُ بِأَلِفْ… أَوْ تاءْ… أَوْ جيمْ! وَإِنْ لا… اُثْبُتْ مَكانَكْ!', audio: 'l-jump' },
+      items: [
+      { ...AB, yes: true }, { ...KHUBZ, yes: false }, { ...TAMR, yes: true }, { ...HISAN, yes: false },
+      { ...JARAS, yes: true }, { ...THAWB, yes: false }, { ...UMM, yes: true }, { ...BAB, yes: false },
     ] },
   ],
   extraGame: { kind: 'memory', title: 'الذّاكِرَةْ: أَرْبَعَةُ عَوالِمْ', pool: MEMORY_POOL },

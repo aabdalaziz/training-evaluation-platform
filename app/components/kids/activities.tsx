@@ -3,7 +3,7 @@
  * كل نشاط مكوّن مستقلّ يعمل لأي جلسة: يأخذ بيانات الجلسة + سياق الصوت/لؤلؤ، وينادي onDone عند الاكتمال.
  * قواعد 4–6: لمس ثم لمس (لا سحب دقيق) · قاعدة واحدة · تغذية راجعة فورية («يا سَلااامْ!» / «قَريبْ!») · ≤ 3 دقائق. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SessionData, LuluKey, LuluPose, SoundItem, VocabItem, Game, HarfActivity } from '../../../lib/kids/types';
+import type { SessionData, LuluKey, LuluPose, SoundItem, Said, VocabItem, Game, HarfActivity } from '../../../lib/kids/types';
 import { COMMON, type CommonKey } from '../../../lib/kids/common';
 import type { LuluState } from './LuluLive';
 
@@ -91,9 +91,11 @@ export function Hear({ p, items, onDone, letter, name }: { p: ActCtx; items: Sou
   const [flash, setFlash] = useState<'ok' | 'no' | null>(null);
   const busy = useRef(false);
   const it = items[i];
+  const L = it?.letter ?? LCH; const N = it?.name ?? LNM; // المراجعة: حرف لكلّ جولة
   const hearIt = useCallback(() => { if (!it) return; p.luluSay(it.w, it.audio, 'think', p.awaitAnswer); }, [it, p]);
-  useEffect(() => { const t = setTimeout(() => say('hear', 'point', hearIt), 300); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
-  useEffect(() => { if (i > 0 && it) { const t = setTimeout(hearIt, 500); return () => clearTimeout(t); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [i]);
+  const askThenHear = useCallback(() => { if (it?.ask) p.luluSay(it.ask.text, it.ask.audio, 'point', hearIt); else hearIt(); }, [it, p, hearIt]);
+  useEffect(() => { const t = setTimeout(() => (it?.ask ? askThenHear() : say('hear', 'point', hearIt)), 300); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { if (i > 0 && it) { const t = setTimeout(askThenHear, 500); return () => clearTimeout(t); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [i]);
   const answer = (yes: boolean) => {
     if (!it || busy.current) return; busy.current = true;
     p.stopWaiting();
@@ -102,11 +104,11 @@ export function Hear({ p, items, onDone, letter, name }: { p: ActCtx; items: Sou
   };
   return (
     <div className="ac ac-hear">
-      <p className="by-speech">{COMMON.hear.text} <b>{LNM}</b></p>
+      <p className="by-speech">{it?.ask ? it.ask.text : <>{COMMON.hear.text} <b>{N}</b></>}</p>
       <Stars n={score} of={items.length} />
       <button className={`ac-bigcard ${flash || ''}`} onClick={hearIt} aria-label="اسمع مرّة أخرى"><span className="em">{it?.emoji}</span><span className="spk">🔊</span></button>
       <div className="by-choices row">
-        <button className="by-opt" onClick={() => answer(true)}>نَعَمْ، تَبْدَأُ بِـ«{LCH}» 👍</button>
+        <button className="by-opt" onClick={() => answer(true)}>نَعَمْ، تَبْدَأُ بِـ«{L}» 👍</button>
         <button className="by-opt" onClick={() => answer(false)}>لا 👎</button>
       </div>
     </div>
@@ -263,13 +265,13 @@ export function Clap({ p, items, onDone }: { p: ActCtx; items: { w: string; audi
 }
 
 /* ═══════════ ل10) الجسد يلعب: اقفز إذا سمعت حرف اليوم ═══════════ */
-export function Jump({ p, items, onDone, target }: { p: ActCtx; items: SoundItem[]; onDone: () => void; target?: string }) {
+export function Jump({ p, items, onDone, target, intro }: { p: ActCtx; items: SoundItem[]; onDone: () => void; target?: string; intro?: Said }) {
   const say = useSay(p);
   const [i, setI] = useState(-1);
   const [score, setScore] = useState(0);
   const [reveal, setReveal] = useState(false);
   const it = items[i];
-  useEffect(() => { const t = setTimeout(() => say('jump', 'dance'), 300); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  useEffect(() => { const t = setTimeout(() => (intro ? p.luluSay(intro.text, intro.audio, 'dance') : say('jump', 'dance')), 300); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const next = (k: number) => { setReveal(false); setI(k); const x = items[k]; setTimeout(() => p.luluSay(x.w, x.audio, 'think', p.awaitAnswer), 400); };
   const answer = (jumped: boolean) => {
     if (!it || reveal) return;
@@ -279,7 +281,7 @@ export function Jump({ p, items, onDone, target }: { p: ActCtx; items: SoundItem
   };
   return (
     <div className="ac ac-jump">
-      <p className="by-speech">{COMMON.jump.text} <b>({target ?? p.S.meta.letter})</b></p>
+      <p className="by-speech">{intro ? intro.text : <>{COMMON.jump.text} <b>({target ?? p.S.meta.letter})</b></>}</p>
       <Stars n={score} of={items.length} />
       {i < 0 ? <button className="by-big" onClick={() => next(0)}>قِفْ وَاسْتَعِدّْ! 🧍 ثُمَّ ابْدَأْ ▶</button> : (
         <>

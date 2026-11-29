@@ -642,7 +642,7 @@ function GameView({ p, G, onDone }: { p: Ctx; G: Game; onDone: () => void }) {
     case 'missing': return <Missing p={p} rounds={G.rounds} onDone={onDone} />;
     case 'listen': return <Listen p={p} rounds={G.rounds} onDone={onDone} pool={G.pool} />;
     case 'clap': return <Clap p={p} items={G.items} onDone={onDone} />;
-    case 'jump': return <Jump p={p} items={G.items} onDone={onDone} target={G.target} />;
+    case 'jump': return <Jump p={p} items={G.items} onDone={onDone} target={G.target} intro={G.intro} />;
     case 'basket': return <Basket p={p} items={G.items} onDone={onDone} />;
     case 'discover': return <Discover p={p} G={G} onDone={onDone} />;
     case 'count': return <Count p={p} G={G} onDone={onDone} />;
