@@ -24,6 +24,8 @@ import type { Stopwatch } from './timing';
 /* P100-A1 «حارس الإنهاء المبكّر» (29/11 — مجموعة فرنسا: نتيجتان 0% بإجابة واحدة و8): أقلّ من MIN_VALID_ANSWERS إجابة مع إنهاء اختياري = نتيجة «غير صالحة» + إعادة تلقائية واحدة لكل بريد */
 export const MIN_VALID_ANSWERS = 8;
 export const AUTO_RETAKE_DAYS = 7;
+/* P100-ب «قبلي/بعدي»: أغراض الدعوة التي تُحتسب «محاولة واحدة لكلّ دعوة» (لا تخضع لقاعدة البريد الواحد ولا تستهلك أذون الإعادة) */
+export const PER_INVITE_PURPOSES = new Set(['pretest', 'posttest']);
 export function isEarlyFinish(reason: FinishReason, answered: number, isExit: boolean, min = MIN_VALID_ANSWERS): boolean { return reason === 'quit' && !isExit && answered < min; }
 import { planFromBlueprint, planFromSession, systemPlan, drawPlan, planStartIndex, nextStepPlan, examModeOf, levelVerdict, probeScoreFrom, probeBandIndexOf, TEST_TYPE_INFO } from './blueprint';
 import type { Plan } from './blueprint';
@@ -38,7 +40,7 @@ export type SessionRow = {
   blueprint_id?: string | null; plan?: unknown;  /* م2-ب: الخطة المثبّتة لحظة البدء */
   proctor_mode?: 'room' | 'camera' | 'remote' | null;  /* م8-ب: وضع المراقبة المثبَّت لحظة البدء */
 };
-export type StartInput = { /* م8-ج */ instructionsAck?: { version: number; lang: 'ar' | 'en'; at: string } | null; candidate: unknown; examMode: unknown; probeAnswers?: unknown; access?: unknown; invite?: { unit_scope?: unknown /* م6-ب */; form_id?: string | null /* P68-ب */; id: string; label_ar: string; exam_mode: ExamMode; recipient_id?: string | null; blueprint_id?: string | null; exit?: boolean } | null; proctorMode?: 'room' | 'camera' | 'remote' | null; userId?: string | null; blueprint?: unknown };
+export type StartInput = { /* م8-ج */ instructionsAck?: { version: number; lang: 'ar' | 'en'; at: string } | null; candidate: unknown; examMode: unknown; probeAnswers?: unknown; access?: unknown; invite?: { unit_scope?: unknown /* م6-ب */; form_id?: string | null /* P68-ب */; id: string; label_ar: string; exam_mode: ExamMode; recipient_id?: string | null; blueprint_id?: string | null; exit?: boolean; perInvite?: boolean /* P100-ب */ } | null; proctorMode?: 'room' | 'camera' | 'remote' | null; userId?: string | null; blueprint?: unknown };
 export type Result<T> = { ok: true; value: T } | { ok: false; code: string; status: number };
 const fail = (code: string, status: number): Result<never> => ({ ok: false, code, status });
 
@@ -135,7 +137,7 @@ export async function startSession(db: any, input: StartInput, sw?: Stopwatch): 
   // جلسة نشطة واحدة لكل بريد (لا «إعادة سحب» للبنود بإعادة البدء) — الاستئناف بالكعكة، أو الانتظار حتى انتهاء مدّتها
   const openCheck = async () => { const { data: open } = await db.from('placement_secure_sessions').select('id').eq('status', 'active').gt('expires_at', nowIso()).eq('candidate_email', candidate.email).limit(1); return Array.isArray(open) && open.length > 0; };
   const bank = async () => { const passages = await loadPassages(db); const pool = await loadApprovedPool(db, passages); return { passages, pool }; };
-  const [resolved, allowed, hasOpen, loaded] = await Promise.all([resolvePlan(db, input), input.invite?.exit && input.invite.id ? canStartExit(db, candidate.email, input.invite.id) : canStart(db, candidate.email), openCheck().catch(() => false), bank().catch(() => null), expireOld().then(() => null, () => null)]);
+  const [resolved, allowed, hasOpen, loaded] = await Promise.all([resolvePlan(db, input), (input.invite?.exit || input.invite?.perInvite) && input.invite.id ? canStartExit(db, candidate.email, input.invite.id) : canStart(db, candidate.email), openCheck().catch(() => false), bank().catch(() => null), expireOld().then(() => null, () => null)]);
   mark('plan+eligibility+open+pool');
   if (!resolved.ok) return resolved; if (!allowed.ok) return allowed; if (hasOpen) return fail('session_exists', 409); if (!loaded) return fail('form_unavailable', 503);
   const { plan: activePlan, blueprintId } = resolved.value; const examMode: ExamMode = examModeOf(activePlan); const { passages, pool } = loaded;
@@ -265,11 +267,11 @@ export async function finishSession(db: any, s: SessionRow, answers: Answer[], r
   /* م6 «عُبور»: الحكم المركّب لاختبار نهاية المستوى (جزئي حتى يُصدر تصحيح الغرفة) + خطّ العبور */
   let isExit = false;
   try { if (sp) { await attachExit(db, { plan: sp, report: report as any, email: s.candidate.email, inviteId: s.invite_id, sessionId: s.id }); isExit = !!(report as any).exit || !!(report as any).exit_retake; } } catch { /* لا يوقف النتيجة */ }
-  let access_code = resultCode(); let inserted: any = null;
+  let access_code = resultCode(); let inserted: any = null; let perInvite = false; /* P100-ب */
   for (let attempt = 0; attempt < 3 && !inserted; attempt += 1) {
     /* م7: نتائج الخدمة للجهات تُوسم external — لا تدخل في مؤشرات البرامج، وتدخل في السيكومترية */
     let source: 'internal' | 'external' = 'internal'; let integrity_status: 'pending' | null = null;
-    if (s.invite_id) { try { const { data: inv } = await db.from('placement_invites').select('service_mode, proctor_mode').eq('id', s.invite_id).maybeSingle(); if (inv?.service_mode === 'external') source = 'external'; } catch { source = 'internal'; } }
+    if (s.invite_id) { try { const { data: inv } = await db.from('placement_invites').select('service_mode, proctor_mode, purpose').eq('id', s.invite_id).maybeSingle(); if (inv?.service_mode === 'external') source = 'external'; if (PER_INVITE_PURPOSES.has(String(inv?.purpose || ''))) perInvite = true; } catch { source = 'internal'; } }
     /* م8 «شاهِد»: مع الكاميرا يبقى الحكم معلّقًا حتى يوقّعه إنسان — م8-ب: الوضع من الجلسة نفسها (الاختبار الفردي مشمول) */
     if (usesCamera((s as any).proctor_mode)) integrity_status = 'pending';
     const r = await db.from('placement_reports').insert({ submission_id: s.id, test_version: CONTENT_VERSION, candidate_email: s.candidate.email, report, access_code, invite_id: s.invite_id, user_id: s.user_id, source, ...(integrity_status ? { integrity_status } : {}) }).select('id, created_at').single();
@@ -283,7 +285,7 @@ export async function finishSession(db: any, s: SessionRow, answers: Answer[], r
   /* م6: إعادة مهارة استقبالية تُدمج في التقرير الأصلي فور الإنهاء (الإنتاجية تُدمج عند إصدار التصحيح) */
   if ((report as any).exit_retake) { try { await mergeSkillRetake(db, s.id, report as any); } catch { /* تحسيني */ } }
   // موافقة إعادة الاختبار تُستهلك — وتُربط المحاولة بسابقتها (م5-أ: previous_report_id يولّد «تقرير المقارنة» في م5-ب)
-  if (!isExit) await db.from('test_retake_approvals').update({ used_at: nowIso() }).ilike('email', s.candidate.email).is('used_at', null);   /* م6: نهاية المستوى لا تستهلك إذن إعادة التسكين */
+  if (!isExit && !perInvite) await db.from('test_retake_approvals').update({ used_at: nowIso() }).ilike('email', s.candidate.email).is('used_at', null);   /* م6: نهاية المستوى لا تستهلك إذن إعادة التسكين */
   /* P100-A1: إنهاء مبكّر → وسم التقرير «غير صالح» (integrity) + إذن إعادة تلقائي واحد فقط لكل بريد (بعد استهلاك الأذونات السابقة أعلاه كي لا يُستهلك فورًا) */
   if (isEarlyFinish(reason, answers.length, isExit)) {
     try {
@@ -292,7 +294,7 @@ export async function finishSession(db: any, s: SessionRow, answers: Answer[], r
       await db.from('placement_reports').update({ integrity_status: 'invalid', integrity_note: note, integrity_by: 'system:P100-A1', integrity_at: nowIso(), report }).eq('id', inserted.id);
       await db.from('placement_secure_sessions').update({ report, updated_at: nowIso() }).eq('id', s.id);
       const { data: priorAuto } = await db.from('test_retake_approvals').select('id').ilike('email', s.candidate.email).eq('kind', 'auto_early').limit(1);
-      if (!(priorAuto || []).length) {
+      if (!(priorAuto || []).length && !perInvite) {   /* القبلي/البعدي لا يولّد إذن إعادة تسكين */
         const exp = new Date(Date.now() + AUTO_RETAKE_DAYS * 86400000).toISOString();
         await db.from('test_retake_approvals').insert({ email: s.candidate.email, kind: 'auto_early', reason: note, invite_id: s.invite_id, previous_report_id: inserted.id, expires_at: exp });
         (report as any).الصلاحية.إعادة_تلقائية = exp;

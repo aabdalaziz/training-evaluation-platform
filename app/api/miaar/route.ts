@@ -22,7 +22,7 @@ import { enterRoom, saveDraft, submitPerformance, skipPerformance } from '../../
 import { readJson, crossSiteBrowserWrite } from '../../../lib/shield/body';
 import { rateLimit, ipOf, tooMany } from '../../../lib/shield/ratelimit';
 import { COOKIE_NAME, probePublic, isResultCode, MIAAR_NAMES_AR } from '../../../lib/miaar/registry';
-import { startSession, loadSession, resumeSession, answerSession, finishSession, resultByCode } from '../../../lib/miaar/engine';
+import { PER_INVITE_PURPOSES, startSession, loadSession, resumeSession, answerSession, finishSession, resultByCode } from '../../../lib/miaar/engine';
 import { saveEntry } from '../../../lib/first/entry';
 import { journeyByCode, setGrowthPublic } from '../../../lib/miaar/growth'; /* م5-ب */
 import { normalizeSite } from '../../../lib/portal/open';
@@ -143,11 +143,11 @@ export async function POST(req: Request) {
   if (action === 'start') {
     const sw = stopwatch();  /* «سرعة مِعيار»: مراحل البدء في Server-Timing + سطر سجلّ إن تجاوز 2.5 ث */
     const rl = await rateLimit(db, `miaar_start:${ipOf(req)}`, 3600, 10); if (!rl.allowed) return tooMany(rl, 'محاولات بدء كثيرة'); sw.mark('ratelimit');
-    let invite: { id: string; label_ar: string; exam_mode: 'adaptive' | 'comprehensive'; recipient_id?: string | null; blueprint_id?: string | null; exit?: boolean; unit_scope?: unknown; form_id?: string | null } | null = null;
+    let invite: { id: string; label_ar: string; exam_mode: 'adaptive' | 'comprehensive'; recipient_id?: string | null; blueprint_id?: string | null; exit?: boolean; perInvite?: boolean; unit_scope?: unknown; form_id?: string | null } | null = null;
     const inv = body.invite as Record<string, unknown> | undefined; let inviteRow: any = null;
     if (inv && typeof inv === 'object' && inv.code) {
       const r = await openInvite(db, inv.code, inv.t || null); if (!r.ok) return bad(`invite_${r.error}`, 410); inviteRow = r.row;
-      invite = { id: r.row.id, label_ar: r.row.label_ar, exam_mode: r.row.exam_mode, recipient_id: r.recipient?.id || null, blueprint_id: r.row.blueprint_id || null, exit: r.row.purpose === 'level_exit' || r.row.purpose === 'skill_retake', unit_scope: r.row.unit_scope ?? null /* م6-ب */, form_id: (r.row as any).form_id || null /* P68-ب النموذج المثبَّت */ };   /* م6 */
+      invite = { id: r.row.id, label_ar: r.row.label_ar, exam_mode: r.row.exam_mode, recipient_id: r.recipient?.id || null, blueprint_id: r.row.blueprint_id || null, exit: r.row.purpose === 'level_exit' || r.row.purpose === 'skill_retake', perInvite: PER_INVITE_PURPOSES.has(String(r.row.purpose || '')), /* P100-ب: قبلي/بعدي — محاولة لكلّ دعوة */ unit_scope: r.row.unit_scope ?? null /* م6-ب */, form_id: (r.row as any).form_id || null /* P68-ب النموذج المثبَّت */ };   /* م6 */
       /* م7: الدعوة الخارجية — رمز القاعة (يعلنه المراقب) ورقم الهوية إن طلبته الجهة */
       const pinState = verifyPin(r.row, inv.pin); if (pinState !== 'ok') return bad(pinState === 'required' ? 'invite_pin_required' : 'invite_pin_wrong', 403);
       if (r.row.identity_mode === 'email_id' && !String((body.candidate as any)?.idNumber || '').trim()) return bad('invite_id_required', 400);
