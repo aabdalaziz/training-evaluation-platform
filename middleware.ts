@@ -17,7 +17,7 @@ async function products(): Promise<GateProduct[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return DEFAULT_PRODUCTS;
   try {
-    const r = await fetch(`${url.replace(/\/+$/, '')}/rest/v1/portal_gate_products?select=slug,name_ar,name_en,mode,trial_seconds,entry_path,trial_path,message_ar,sort`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, cache: 'no-store' });
+    const r = await fetch(`${url.replace(/\/+$/, '')}/rest/v1/portal_gate_products?select=slug,name_ar,name_en,mode,trial_seconds,entry_path,trial_path,message_ar,sort`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, cache: 'no-store', signal: AbortSignal.timeout(2500) }); // 29/11: مهلة 2.5 ث — لا يُعلَّق الوسيط (504) إن تباطأت قاعدة البيانات؛ يُكمل بالافتراضيات
     if (!r.ok) throw new Error(String(r.status));
     const list = (await r.json()) as GateProduct[]; if (!Array.isArray(list) || !list.length) throw new Error('empty');
     cache = { at: now, list }; return list;
