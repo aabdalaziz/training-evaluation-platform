@@ -112,7 +112,7 @@ export const T: Record<HubLang, HubText> = {
       ['Check in every morning', 'Scan the QR code shown by the trainer, enter your name and e-mail. After 08:30 you are marked “late”.'],
       ['Rate your day', 'Last 15 minutes: scan the daily code (FRDAILY). Anonymous, two minutes, and it changes tomorrow.'],
     ],
-    lostInvite: 'Lost the invitation? Ask us to resend it', scheduleTitle: 'Schedule — 15 days', scheduleHint: 'Sunday to Thursday · 08:00–10:00 · break 10:00–11:00 · 11:00–13:00', today: 'today', dayCol: 'Day', dateCol: 'Date', timeCol: 'Time',
+    lostInvite: 'Lost the invitation? Ask us to resend it', scheduleTitle: 'Schedule — 15 days', scheduleHint: 'Sunday to Thursday · 08:00–09:45 · break 09:45–10:00 · 10:00–11:45 · break 11:45–12:00 · Quran 12:00–13:00', today: 'today', dayCol: 'Day', dateCol: 'Date', timeCol: 'Time',
     faqTitle: 'Good to know', faq: [
       ['What should I bring?', 'A notebook, a pen, your phone (for the QR codes) and something warm — mornings in December are cool.'],
       ['I don’t have a phone / no network?', 'Tell the trainer — she records your attendance manually. Nothing is lost.'],
@@ -164,7 +164,7 @@ export const T: Record<HubLang, HubText> = {
       ['سجّلي حضوركِ كلّ صباح', 'امسحي رمز QR الذي تعرضه المدرّبة، واكتبي اسمكِ وبريدكِ. بعد 8:30 يُسجَّل «متأخّر».'],
       ['قيّمي يومكِ', 'آخر 15 دقيقة: امسحي رمز اليوم (FRDAILY). مجهول، دقيقتان، ويغيّر الغد.'],
     ],
-    lostInvite: 'ضاعت الدعوة؟ اطلبي إعادة إرسالها', scheduleTitle: 'الجدول — 15 يومًا', scheduleHint: 'الأحد إلى الخميس · 8:00–10:00 · استراحة 10:00–11:00 · 11:00–13:00', today: 'اليوم', dayCol: 'اليوم', dateCol: 'التاريخ', timeCol: 'الوقت',
+    lostInvite: 'ضاعت الدعوة؟ اطلبي إعادة إرسالها', scheduleTitle: 'الجدول — 15 يومًا', scheduleHint: 'الأحد إلى الخميس · 8:00–09:45 · استراحة 09:45–10:00 · 10:00–11:45 · استراحة 11:45–12:00 · القرآن 12:00–13:00', today: 'اليوم', dayCol: 'اليوم', dateCol: 'التاريخ', timeCol: 'الوقت',
     faqTitle: 'يحسن أن تعرفي', faq: [
       ['ماذا أحضر معي؟', 'دفترًا وقلمًا وجوّالكِ (لرموز QR) وشيئًا دافئًا — صباحات ديسمبر باردة.'],
       ['لا جوّال معي / لا شبكة؟', 'أخبري المدرّبة — تسجّل حضوركِ يدويًّا. لا يضيع شيء.'],
