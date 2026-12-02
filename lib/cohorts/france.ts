@@ -9,8 +9,8 @@ export const FRANCE = {
   programId: '101bdcac-95cc-46df-8ca9-96a2b1c903c1',
   start: '2026-12-06', end: '2026-12-24',
   weekdays: [0, 1, 2, 3, 4] as number[],          // JS getUTCDay: 0=الأحد … 4=الخميس
-  periods: [['08:00', '10:00'], ['11:00', '13:00']],
-  breakAt: ['10:00', '11:00'] as [string, string],
+  periods: [['08:00', '09:45'], ['10:00', '11:45']],
+  breakAtDu dimanche au jeudi · 08h00–09h45 · pause 09h45–10h00 · 10h00–11h45 · pause 11h45–12h00 · Coran 12h00–13h00: ['09:45', '10:00'] as [string, string],
   lateAfter: '08:30', /* قرار المالك 27/11: التأخير بعد 8:30 */
   certificate: { /* P91 — قرارات المالك 27/11 */
     lang2: 'fr' as const,
