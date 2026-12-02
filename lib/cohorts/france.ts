@@ -10,7 +10,7 @@ export const FRANCE = {
   start: '2026-12-06', end: '2026-12-24',
   weekdays: [0, 1, 2, 3, 4] as number[],          // JS getUTCDay: 0=الأحد … 4=الخميس
   periods: [['08:00', '09:45'], ['10:00', '11:45']],
-  breakAtDu dimanche au jeudi · 08h00–09h45 · pause 09h45–10h00 · 10h00–11h45 · pause 11h45–12h00 · Coran 12h00–13h00: ['09:45', '10:00'] as [string, string],
+ breakAt: ['09:45', '10:00'] as [string, string],
   lateAfter: '08:30', /* قرار المالك 27/11: التأخير بعد 8:30 */
   certificate: { /* P91 — قرارات المالك 27/11 */
     lang2: 'fr' as const,
@@ -138,7 +138,7 @@ export const T: Record<HubLang, HubText> = {
       ['Émargez chaque matin', 'Scannez le QR code affiché par la formatrice, saisissez nom et e-mail. Après 08h30, vous êtes notée « en retard ».'],
       ['Évaluez votre journée', 'Les 15 dernières minutes : scannez le code du jour (FRDAILY). Anonyme, deux minutes, et cela change le lendemain.'],
     ],
-    lostInvite: 'Invitation perdue ? Demandez-nous de la renvoyer', scheduleTitle: 'Planning — 15 jours', scheduleHint: 'Du dimanche au jeudi · 08h00–10h00 · pause 10h00–11h00 · 11h00–13h00', today: 'aujourd’hui', dayCol: 'Jour', dateCol: 'Date', timeCol: 'Horaires',
+    Du dimanche au jeudi · 08h00–09h45 · pause 09h45–10h00 · 10h00–11h45 · pause 11h45–12h00 · Coran 12h00–13h00
     faqTitle: 'Bon à savoir', faq: [
       ['Que dois-je apporter ?', 'Un cahier, un stylo, votre téléphone (pour les QR codes) et un vêtement chaud — les matinées de décembre sont fraîches.'],
       ['Pas de téléphone / pas de réseau ?', 'Dites-le à la formatrice — elle enregistre votre présence manuellement. Rien n’est perdu.'],
