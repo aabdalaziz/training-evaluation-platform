@@ -152,6 +152,6 @@ export async function setInviteStatus(db: any, id: unknown, status: unknown): Pr
 /** نص جاهز للواتساب/البريد بلغة الدعوة (عربية/إنجليزية؛ بقية اللغات إنجليزية) */
 export function shareText(invite: Pick<InviteRow, 'label_ar' | 'lang' | 'expires_at'>, url: string): string {
   const until = invite.expires_at ? new Date(invite.expires_at).toISOString().slice(0, 10) : null;
-  if (invite.lang === 'ar') return `السلام عليكم، هذه دعوتك لاختبار تحديد المستوى في اللغة العربية «مِعيار — من أَثَر» (${invite.label_ar}).\nافتح الرابط وابدأ — لا يحتاج حسابًا، ومدّته نحو 30–50 دقيقة:\n${url}${until ? `\nآخر موعد: ${until}` : ''}`;
-  return `Hello! This is your invitation to the Arabic placement test "Mi'yar — by Athar" (${invite.label_ar}).\nOpen the link and start — no account needed, about 30–50 minutes:\n${url}${until ? `\nDeadline: ${until}` : ''}`;
+  if (invite.lang === 'ar') return `السلام عليكم، هذه دعوتك لاختبار تحديد المستوى في اللغة العربية «مِعيار — من أَثَر» (${invite.label_ar}).\nافتح الرابط وابدأ — لا يحتاج حسابًا، ومدّته نحو 30–60 دقيقة:\n${url}${until ? `\nآخر موعد: ${until}` : ''}`;
+  return `Hello! This is your invitation to the Arabic placement test "Mi'yar — by Athar" (${invite.label_ar}).\nOpen the link and start — no account needed, about 30–60 minutes:\n${url}${until ? `\nDeadline: ${until}` : ''}`;
 }
