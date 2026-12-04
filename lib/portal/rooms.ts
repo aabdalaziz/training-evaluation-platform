@@ -81,6 +81,7 @@ export const ROOMS: Room[] = [
   { href: '/admin/missions', label: 'مهمات العمل', hint: 'المهمات الميدانية', icon: 'flag', perms: ['programs.write', 'enrollments.write'] },
   { href: '/admin/onair', label: 'اسأل خبيرًا', hint: 'الخبراء على الهواء', icon: 'chat', perms: ['onair.answer', 'programs.write', 'invites.write'] },
   { href: '/admin/after', label: 'المتابعة بعد التدريب', hint: 'ما بعد البرنامج', icon: 'certificate', perms: ['programs.write', 'impact.read'] },
+  { href: '/admin/voices', label: 'أصوات عن أَثَر', hint: 'اعتماد الآراء قبل النشر', icon: 'certificate', perms: ['programs.write'] },
   { href: '/admin/pulse', label: 'نبض أَثَر', hint: 'شريط أخبار المناطق · تقييم الخدمة', icon: 'spark', perms: ['programs.write', 'reports.read'] }, /* هـ-1/4 */
   { href: '/admin/diplomas', label: 'الدبلومات', hint: 'المقرّرات ⇄ البرامج · الخروج والعودة · «لا انسحاب بلا شيء»', icon: 'award', perms: ['programs.write', 'reports.read'] }, /* هـ-1/5 */
   { href: '/admin/needs', label: 'الاحتياجات التدريبية', hint: 'ما يطلبه الممارسون قبل أن يُكتب البرنامج', icon: 'spark', perms: ['programs.write'] },
