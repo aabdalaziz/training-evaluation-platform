@@ -82,7 +82,12 @@ export async function GET(req: Request) {
 
   if (sp.get('queue')) {
     if (!me.staff) return bad('غير مصرّح', 403);
-    const { data, error } = await db.from('portal_voices').select('*').eq('status', 'pending').order('created_at', { ascending: true }).limit(100);
+    // queue=all: الإدارة تقرأ الكل (كل الحالات)، queue=1: الطابور المعلّق فقط
+    const all = sp.get('queue') === 'all';
+    const base = db.from('portal_voices').select('*');
+    const { data, error } = all
+      ? await base.order('created_at', { ascending: false }).limit(200)
+      : await base.eq('status', 'pending').order('created_at', { ascending: true }).limit(100);
     if (error) return bad('تعذّر تحميل الطابور', 500);
     return NextResponse.json({ success: true, voices: (data || []).map(shape) }, { headers: NO_STORE });
   }
@@ -126,6 +131,12 @@ export async function POST(req: Request) {
   // ---- إرسال رأي جديد
   const v = validateVoice(payload);
   if (!v.ok) return bad(v.error);
+
+  // المرفق يجب أن يكون موجوداً ومملوكاً للكاتب نفسه
+  if (v.value.media_id) {
+    const { data: med } = await db.from('portal_media').select('id').eq('id', v.value.media_id).eq('user_id', me.id).maybeSingle();
+    if (!med) return bad('المرفق غير موجود أو لا يخصّك.');
+  }
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count } = await db.from('portal_voices').select('id', { count: 'exact', head: true }).eq('user_id', me.id).gte('created_at', since);
