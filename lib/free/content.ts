@@ -97,17 +97,83 @@ export function transition(
   }
 }
 
-/** الصيغة العامة: بلا معرّفات ولا بيانات كاتب أو مراجع. */
-export function publicArticle(row: { slug: string; title_ar: string; body_ar: string; rights: string; source_ar: string; published_at: string | null; kind: string }) {
+/** اللغات المعروضة للعامّ: العربية الأصل، والإنجليزية والفرنسية بعد اعتمادهما. */
+export const TR_LANGS = ['en', 'fr'] as const;
+export type TrLang = typeof TR_LANGS[number];
+export type PublicLang = 'ar' | TrLang;
+export const isTrLang = (x: unknown): x is TrLang => (TR_LANGS as readonly unknown[]).includes(x);
+export const RIGHTS_LABEL: Record<PublicLang, Record<Rights, string>> = {
+  ar: { ours: 'محتوانا', permission: 'بإذن مكتوب', official_link: 'رابط رسمي', summary_with_source: 'ملخص بإشارة إلى المصدر' },
+  en: { ours: 'Our content', permission: 'With written permission', official_link: 'Official link', summary_with_source: 'Summary with source credit' },
+  fr: { ours: 'Notre contenu', permission: 'Avec autorisation écrite', official_link: 'Lien officiel', summary_with_source: 'Résumé avec source citée' },
+};
+
+/** حقول الترجمة كما تُخزَّن في الجدول، لكل لغة. */
+export type TrRow = {
+  title_en?: string | null; body_en?: string | null; source_en?: string | null; tr_en_status?: TrStatus | null; tr_en_translator_id?: string | null; tr_en_reviewer_id?: string | null;
+  title_fr?: string | null; body_fr?: string | null; source_fr?: string | null; tr_fr_status?: TrStatus | null; tr_fr_translator_id?: string | null; tr_fr_reviewer_id?: string | null;
+};
+export type TrStatus = 'none' | 'draft' | 'approved';
+export const trFields = (lang: TrLang) => ({
+  title: `title_${lang}` as const, body: `body_${lang}` as const, source: `source_${lang}` as const,
+  status: `tr_${lang}_status` as const, translator: `tr_${lang}_translator_id` as const, reviewer: `tr_${lang}_reviewer_id` as const,
+});
+
+/** تحقّق من ترجمة لغة واحدة (العنوان والنص والمصدر). */
+export function validateTranslation(input: { title: unknown; body: unknown; source: unknown }): { ok: true; value: { title: string; body: string; source: string } } | { ok: false; errors: string[] } {
+  const title = str(input.title), body = str(input.body), source = str(input.source);
+  const errors: string[] = [];
+  if (title.length < TITLE_MIN || title.length > TITLE_MAX) errors.push(`العنوان بين ${TITLE_MIN} و${TITLE_MAX} حرفًا`);
+  if (body.length < BODY_MIN || body.length > BODY_MAX) errors.push(`النص بين ${BODY_MIN} و${BODY_MAX} حرفًا`);
+  if (source.length < SOURCE_MIN || source.length > SOURCE_MAX) errors.push(`المصدر بين ${SOURCE_MIN} و${SOURCE_MAX} حرفًا`);
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, value: { title, body, source } };
+}
+
+/** حفظ ترجمة: من الطاقم، ويعيدها إلى «مسودة» بمُترجم جديد ودون مراجع. */
+export function translateTransition(
+  article: { author_id: string | null; status: FreeStatus } | null,
+  actorId: string, isStaffWriter: boolean,
+): { ok: true; to: TrStatus } | { ok: false; error: string } {
+  if (!isStaffWriter) return { ok: false, error: 'forbidden' };
+  if (!article) return { ok: false, error: 'not_found' };
+  if (article.status === 'archived') return { ok: false, error: 'archived' };
+  return { ok: true, to: 'draft' };
+}
+
+/** اعتماد ترجمة: مراجع غير الكاتب وغير المُترجم، ولا تكون إلا مسودة. */
+export function approveTranslationTransition(
+  article: { author_id: string | null; status: FreeStatus; tr_status: TrStatus; translator_id: string | null } | null,
+  actorId: string, isStaffWriter: boolean,
+): { ok: true; to: TrStatus } | { ok: false; error: string } {
+  if (!isStaffWriter) return { ok: false, error: 'forbidden' };
+  if (!article) return { ok: false, error: 'not_found' };
+  if (article.tr_status !== 'draft') return { ok: false, error: 'not_tr_draft' };
+  if (!article.translator_id) return { ok: false, error: 'no_translator' };
+  if (article.author_id === actorId) return { ok: false, error: 'self_approval' };
+  if (article.translator_id === actorId) return { ok: false, error: 'translator_self_approval' };
+  return { ok: true, to: 'approved' };
+}
+
+/** الصيغة العامة: بلا معرّفات ولا بيانات كاتب أو مراجع. تعرض لغة الطلب إن كانت معتمدة، وإلا العربية. */
+export function publicArticle(row: { slug: string; kind: string; title_ar: string; body_ar: string; rights: string; source_ar: string; published_at: string | null } & TrRow, lang: PublicLang = 'ar') {
+  const langs = (['en', 'fr'] as const).filter((l) => (row as any)[`tr_${l}_status`] === 'approved' && (row as any)[`title_${l}`]);
+  const served: PublicLang = lang !== 'ar' && langs.includes(lang) ? lang : 'ar';
+  const pick = (k: 'title' | 'body' | 'source') => served === 'ar'
+    ? (k === 'title' ? row.title_ar : k === 'body' ? row.body_ar : row.source_ar)
+    : (row as any)[`${k}_${served}`] as string;
+  const body = String(pick('body')).split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   return {
     slug: row.slug,
     kind: row.kind,
-    title: row.title_ar,
-    body: row.body_ar.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean),
+    title: pick('title'),
+    body,
     rights: row.rights,
-    rights_label: RIGHTS_AR[row.rights as Rights] || '',
-    source: row.source_ar,
+    rights_label: RIGHTS_LABEL[served][row.rights as Rights] || '',
+    source: pick('source'),
     published_at: row.published_at,
+    served_lang: served,
+    available_langs: ['ar', ...langs] as PublicLang[],
   };
 }
 

@@ -4,25 +4,33 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 
-type Item = { slug: string; title: string; body: string[]; rights_label: string; source: string; published_at: string | null };
+type Item = { slug: string; title: string; body: string[]; rights_label: string; source: string; published_at: string | null; served_lang: 'ar' | 'en' | 'fr'; available_langs: ('ar' | 'en' | 'fr')[] };
+const LANG_LABEL: Record<string, string> = { ar: 'العربية', en: 'English', fr: 'Français' };
 const PAPER = '#FBF4EE', PLUM = '#3A1F36', CORAL = '#D4614A', INK = '#2A1626';
 
 export default function FreeArticlePage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug || '');
   const [item, setItem] = useState<Item | null | 'missing'>(null);
+  const [lang, setLang] = useState<'ar' | 'en' | 'fr'>('ar');
+  useEffect(() => {
+    const l = new URLSearchParams(window.location.search).get('lang');
+    if (l === 'en' || l === 'fr') setLang(l);
+  }, []);
 
   useEffect(() => {
     if (!slug) return;
     let alive = true;
-    fetch(`/api/free?slug=${encodeURIComponent(slug)}`, { cache: 'no-store' })
+    fetch(`/api/free?slug=${encodeURIComponent(slug)}&lang=${lang}`, { cache: 'no-store' })
       .then(async (r) => { const j = await r.json().catch(() => null); if (alive) setItem(r.ok && j?.ok ? j.item : 'missing'); })
       .catch(() => alive && setItem('missing'));
     return () => { alive = false; };
-  }, [slug]);
+  }, [slug, lang]);
 
+  const served = item && item !== 'missing' ? item.served_lang : 'ar';
+  const dir = served === 'ar' ? 'rtl' : 'ltr';
   return (
-    <main dir="rtl" lang="ar" style={{ minHeight: '100vh', background: PAPER, color: INK, fontFamily: 'system-ui, sans-serif', padding: '32px 16px 60px' }}>
+    <main dir={dir} lang={served} style={{ minHeight: '100vh', background: PAPER, color: INK, fontFamily: 'system-ui, sans-serif', padding: '32px 16px 60px' }}>
       <article style={{ maxWidth: 680, margin: '0 auto' }}>
         <Link href="/free" style={{ color: CORAL, fontWeight: 800, fontSize: 14, textDecoration: 'none' }}>← المساحة الحرة</Link>
 
@@ -35,13 +43,20 @@ export default function FreeArticlePage() {
 
         {item && item !== 'missing' && (
           <>
+            {item.available_langs.length > 1 && (
+              <nav aria-label="اللغة" style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                {item.available_langs.map((l) => (
+                  <a key={l} href={`?lang=${l}`} onClick={(e) => { e.preventDefault(); setLang(l); }} style={{ fontSize: 13, fontWeight: 800, color: item.served_lang === l ? '#fff' : CORAL, background: item.served_lang === l ? CORAL : 'transparent', border: `1px solid ${CORAL}`, borderRadius: 999, padding: '4px 12px', textDecoration: 'none' }}>{LANG_LABEL[l]}</a>
+                ))}
+              </nav>
+            )}
             <h1 style={{ margin: '14px 0 8px', fontSize: 28, lineHeight: 1.5, color: PLUM }}>{item.title}</h1>
             <div style={{ fontSize: 12, color: '#8A7A84', marginBottom: 18 }}>
               {item.published_at ? new Date(item.published_at).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }) : ''} · {item.rights_label} · المصدر: {item.source}
             </div>
             <div style={{ background: '#fff', border: '1px solid #EADBCB', borderRadius: 14, padding: '20px 20px' }}>
               {item.body.map((p, i) => (
-                <p key={i} style={{ margin: i === 0 ? 0 : '14px 0 0', fontSize: 17, lineHeight: 2, textAlign: 'justify', direction: 'rtl' }}>{p}</p>
+                <p key={i} style={{ margin: i === 0 ? 0 : '14px 0 0', fontSize: 17, lineHeight: 2, textAlign: 'justify', direction: dir }}>{p}</p>
               ))}
             </div>
           </>

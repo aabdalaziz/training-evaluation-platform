@@ -165,3 +165,4 @@ import './p100-preflight.test'; /* P100-A5 */
 
 import './voices.test';
 import './p86a.test'; /* P86-أ */
+import './p86b.test'; /* P86-ب */

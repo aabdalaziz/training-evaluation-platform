@@ -6,14 +6,17 @@ import { supabase } from '../../../lib/supabase/client';
 import PortalAdminTabs from '../../components/PortalAdminTabs';
 import { RIGHTS, RIGHTS_AR, STATUS_AR, TITLE_MAX, BODY_MAX, SOURCE_MAX, RETURN_MIN, type Rights, type FreeStatus } from '../../../lib/free/content';
 
-type Row = { id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean };
+type TrInfo = { title: string | null; body: string | null; source: string | null; status: 'none' | 'draft' | 'approved'; mine: boolean; reviewed_by_me: boolean };
+type Row = { id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean; translations: { en: TrInfo; fr: TrInfo } };
+const TR_LABEL: Record<TrInfo['status'], string> = { none: 'لا توجد ترجمة', draft: 'مسودة بانتظار مراجعة مستقلة', approved: 'معتمدة للعرض' };
+const LANG_NAME: Record<'en' | 'fr', string> = { en: 'الإنجليزية', fr: 'الفرنسية' };
 const CORAL = '#D4614A', PLUM = '#3A1F36';
 const card: CSSProperties = { background: '#fff', border: '1px solid #EADBCB', borderRadius: 14, padding: '14px 16px' };
 const input: CSSProperties = { padding: 8, borderRadius: 8, border: '1px solid #D9C7B8', fontFamily: 'inherit', fontSize: 14, width: '100%', boxSizing: 'border-box' };
 const btn = (primary = false): CSSProperties => ({ background: primary ? CORAL : 'transparent', color: primary ? '#fff' : PLUM, border: primary ? 0 : '1px solid #D9C7B8', borderRadius: 10, padding: '7px 14px', fontWeight: 800, cursor: 'pointer', fontSize: 13 });
 const ERR: Record<string, string> = {
   forbidden: 'ليس لديك صلاحية لهذا الإجراء.', not_draft: 'المقال ليس مسودة.', not_in_review: 'المقال ليس بانتظار المراجعة.',
-  self_approval: 'لا يعتمد الكاتب مقاله. يحتاج مراجعاً آخر.', rights_missing: 'حدّد حالة الحقوق أولاً.', source_missing: 'أضف المصدر أولاً.',
+  self_approval: 'لا يعتمد الكاتب مقاله. يحتاج مراجعاً آخر.', translator_self_approval: 'من ترجم النص لا يعتمد ترجمته.', not_tr_draft: 'الترجمة ليست مسودة بانتظار الاعتماد.', no_translator: 'لا توجد ترجمة لتعتمد.', archived: 'المقال مؤرشف.', bad_lang: 'لغة غير مدعومة.', translation_guard: 'رُفض اعتماد الترجمة: يجب أن يكون المراجع غير المُترجم وغير الكاتب.', rights_missing: 'حدّد حالة الحقوق أولاً.', source_missing: 'أضف المصدر أولاً.',
   return_note_required: `اكتب سبب الإرجاع (${RETURN_MIN} أحرف على الأقل).`, not_published: 'لا يُؤرشف إلا المنشور.', state_changed: 'تغيّرت حالة المقال منذ فتحت الصفحة. حدّث الصفحة.',
   publish_guard: 'رُفض النشر: يلزم مراجع غير الكاتب.', sign_in: 'سجّل الدخول أولاً.',
 };
@@ -31,6 +34,8 @@ export default function FreeContentAdminPage() {
   const [rights, setRights] = useState<Rights>('ours');
   const [source, setSource] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [trDraft, setTrDraft] = useState<Record<string, { title: string; body: string; source: string }>>({});
+  const trKey = (id: string, lang: string) => `${id}:${lang}`;
 
   const token = async () => { const { data } = await db.auth.getSession(); return data.session?.access_token || tok || ''; };
 
@@ -125,6 +130,39 @@ export default function FreeContentAdminPage() {
                     <div style={{ fontSize: 12, color: '#8A7A84', marginTop: 4 }}>المصدر: {r.source}</div>
                     {r.return_note && <div style={{ fontSize: 13, color: '#9A3B2C', marginTop: 6 }}>سبب الإرجاع: {r.return_note}</div>}
                     <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.9, textAlign: 'justify', maxHeight: 96, overflow: 'hidden' }}>{r.body}</p>
+
+                    {r.status !== 'archived' && (
+                      <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+                        {(['en', 'fr'] as const).map((lang) => {
+                          const t = r.translations[lang];
+                          const k = trKey(r.id, lang);
+                          const d = trDraft[k] ?? { title: t.title || '', body: t.body || '', source: t.source || '' };
+                          const canApprove = t.status === 'draft' && !t.mine && !r.mine;
+                          return (
+                            <details key={lang} style={{ border: '1px dashed #E3D2C2', borderRadius: 10, padding: '8px 12px' }}>
+                              <summary style={{ cursor: 'pointer', fontWeight: 800, color: PLUM, fontSize: 13 }}>
+                                الترجمة إلى {LANG_NAME[lang]} · <span style={{ color: t.status === 'approved' ? '#2E7D6B' : '#8A7A84' }}>{TR_LABEL[t.status]}</span>
+                              </summary>
+                              <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+                                {canWrite && (
+                                  <>
+                                    <input value={d.title} maxLength={TITLE_MAX} placeholder="العنوان" onChange={(e) => setTrDraft({ ...trDraft, [k]: { ...d, title: e.target.value } })} style={input} />
+                                    <textarea value={d.body} maxLength={BODY_MAX} rows={6} placeholder="النص (فقرات مفصولة بسطر فارغ)" onChange={(e) => setTrDraft({ ...trDraft, [k]: { ...d, body: e.target.value } })} style={{ ...input, lineHeight: 1.9 }} />
+                                    <input value={d.source} maxLength={SOURCE_MAX} placeholder="المصدر" onChange={(e) => setTrDraft({ ...trDraft, [k]: { ...d, source: e.target.value } })} style={input} />
+                                    <div><button type="button" disabled={busy} onClick={() => void call({ action: 'translate', id: r.id, lang, title: d.title, body: d.body, source: d.source }, `حُفظت ترجمة ${LANG_NAME[lang]} كمسودة.`)} style={btn()}>حفظ الترجمة كمسودة</button></div>
+                                  </>
+                                )}
+                                {canApprove && (
+                                  <div><button type="button" disabled={busy} onClick={() => void call({ action: 'approve_translation', id: r.id, lang }, `اعتُمدت ترجمة ${LANG_NAME[lang]}.`)} style={btn(true)}>اعتماد الترجمة</button></div>
+                                )}
+                                {t.status === 'draft' && t.mine && <span style={{ fontSize: 12, color: '#8A7A84' }}>ترجمتَها أنت، ويعتمدها مراجع آخر.</span>}
+                                {t.status === 'draft' && r.mine && !t.mine && <span style={{ fontSize: 12, color: '#8A7A84' }}>مقالك، ويعتمد الترجمة مراجع آخر.</span>}
+                              </div>
+                            </details>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
                       {r.status === 'draft' && r.mine && <button type="button" disabled={busy} onClick={() => void call({ action: 'submit', id: r.id }, 'أُرسلت للمراجعة.')} style={btn(true)}>إرسال للمراجعة</button>}

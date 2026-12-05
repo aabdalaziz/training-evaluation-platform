@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateArticle, canApprove, transition, publicArticle, makeSlug, isSlug, RIGHTS, FREE_STATUSES, BODY_MIN, TITLE_MIN,
+  validateTranslation, translateTransition, approveTranslationTransition,
 } from '../lib/free/content';
 
 const BODY = 'فقرة أولى من المقال تشرح الفكرة بوضوح، وفقرة ثانية تعرض مثالاً من الميدان، وفقرة ثالثة تختم بسؤال للقارئ يعود به إلى التطبيق. '.repeat(3);
@@ -88,9 +89,59 @@ test('العرض العام لا يحمل أي معرّف أو بيانات كا
   const v = publicArticle({ slug: 'article-2026-12-06-ab12', title_ar: 'عنوان', body_ar: 'فقرة\n\nفقرة ثانية', rights: 'ours', source_ar: 'فريق أَثَر', published_at: '2026-12-06T00:00:00Z', kind: 'article' });
   const json = JSON.stringify(v);
   assert.equal(json.includes(A) || json.includes(R), false);
-  assert.deepEqual(Object.keys(v).sort(), ['body', 'kind', 'published_at', 'rights', 'rights_label', 'slug', 'source', 'title']);
+  assert.deepEqual(Object.keys(v).sort(), ['available_langs', 'body', 'kind', 'published_at', 'rights', 'rights_label', 'served_lang', 'slug', 'source', 'title']);
   assert.deepEqual(v.body, ['فقرة', 'فقرة ثانية']);
   assert.equal(v.rights_label, 'محتوانا');
+  assert.equal(v.served_lang, 'ar');
+});
+
+const TR_OK = { title: 'Why we measure', body: 'English paragraph one about impact over time. '.repeat(8), source: 'Athar team' };
+const pubRow = (extra: Record<string, unknown> = {}) => ({
+  slug: 'article-2026-12-06-ab12', kind: 'article', title_ar: 'عنوان', body_ar: 'فقرة عربية\n\nثانية', rights: 'ours', source_ar: 'فريق أَثَر', published_at: '2026-12-06T00:00:00Z',
+  ...extra,
+});
+
+test('الترجمة غير المعتمدة لا تُعرض للعامّ أبداً، ويبقى العرض بالعربية', () => {
+  const row = pubRow({ title_en: TR_OK.title, body_en: TR_OK.body, source_en: TR_OK.source, tr_en_status: 'draft' });
+  const v = publicArticle(row, 'en');
+  assert.equal(v.served_lang, 'ar');
+  assert.equal(v.title, 'عنوان');
+  assert.deepEqual(v.available_langs, ['ar']);
+});
+
+test('الترجمة المعتمدة تُعرض بلغتها، وتظهر في اللغات المتاحة', () => {
+  const row = pubRow({ title_en: TR_OK.title, body_en: TR_OK.body, source_en: TR_OK.source, tr_en_status: 'approved' });
+  const v = publicArticle(row, 'en');
+  assert.equal(v.served_lang, 'en');
+  assert.equal(v.title, TR_OK.title);
+  assert.equal(v.rights_label, 'Our content');
+  assert.deepEqual(v.available_langs, ['ar', 'en']);
+  assert.equal(publicArticle(row, 'fr').served_lang, 'ar', 'الفرنسية غير معتمدة فتبقى العربية');
+});
+
+test('لغة غير مدعومة تعود إلى العربية', () => {
+  assert.equal(publicArticle(pubRow(), 'de' as any).served_lang, 'ar');
+});
+
+test('الترجمة: التحقق من الحقول الثلاثة', () => {
+  assert.equal(validateTranslation({ title: 'Ok title', body: TR_OK.body, source: 'Athar' }).ok, true);
+  assert.equal(validateTranslation({ title: 'x', body: 'short', source: '' }).ok, false);
+});
+
+test('حفظ الترجمة من الطاقم فقط، ويعيدها إلى مسودة', () => {
+  assert.deepEqual(translateTransition({ author_id: A, status: 'review' }, R, true), { ok: true, to: 'draft' });
+  assert.equal((translateTransition({ author_id: A, status: 'review' }, R, false) as any).error, 'forbidden');
+  assert.equal((translateTransition({ author_id: A, status: 'archived' }, R, true) as any).error, 'archived');
+});
+
+test('اعتماد الترجمة: مراجع غير الكاتب وغير المُترجم فقط', () => {
+  const base = { author_id: A, status: 'review' as const, tr_status: 'draft' as const, translator_id: 'translator-3' };
+  assert.deepEqual(approveTranslationTransition(base, 'reviewer-4', true), { ok: true, to: 'approved' });
+  assert.equal((approveTranslationTransition(base, A, true) as any).error, 'self_approval', 'الكاتب لا يعتمد');
+  assert.equal((approveTranslationTransition(base, 'translator-3', true) as any).error, 'translator_self_approval', 'المُترجم لا يعتمد ترجمته');
+  assert.equal((approveTranslationTransition({ ...base, tr_status: 'none' }, 'reviewer-4', true) as any).error, 'not_tr_draft');
+  assert.equal((approveTranslationTransition({ ...base, translator_id: null }, 'reviewer-4', true) as any).error, 'no_translator');
+  assert.equal((approveTranslationTransition(base, 'reviewer-4', false) as any).error, 'forbidden');
 });
 
 test('الرابط: نوع + تاريخ + 4 أحرف، ويُتحقق منه', () => {

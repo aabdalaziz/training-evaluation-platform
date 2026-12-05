@@ -11,7 +11,8 @@ import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
 import { normEmail } from '../../../lib/portal/roles';
 import {
-  transition, validateArticle, publicArticle, makeSlug, isSlug, type Action, type FreeStatus,
+  transition, validateArticle, publicArticle, makeSlug, isSlug, validateTranslation, translateTransition, approveTranslationTransition,
+  isTrLang, trFields, type Action, type FreeStatus, type TrLang, type PublicLang, type TrStatus,
 } from '../../../lib/free/content';
 
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic'; export const maxDuration = 15;
@@ -19,7 +20,8 @@ const bad = (error: string, status = 400, extra: Record<string, unknown> = {}) =
 const NO = { 'Cache-Control': 'private, no-store' };
 const STAFF = ['PLATFORM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'PROGRAM_MANAGER', 'QUALITY_ANALYST'];
 const WRITERS = ['PLATFORM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'PROGRAM_MANAGER'];
-const ACTIONS: Action[] = ['create', 'update', 'submit', 'return', 'approve', 'archive'];
+const ACTIONS = ['create', 'update', 'submit', 'return', 'approve', 'archive', 'translate', 'approve_translation'] as const;
+type AnyAction = typeof ACTIONS[number];
 
 async function ctx(req: Request) {
   const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL; const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; const SVC = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -37,7 +39,10 @@ async function ctx(req: Request) {
   return { db, userId: null as string | null, email: '', role: '' };
 }
 
-const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at';
+const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at, '
+  + 'title_en, body_en, source_en, tr_en_status, tr_en_translator_id, tr_en_reviewer_id, '
+  + 'title_fr, body_fr, source_fr, tr_fr_status, tr_fr_translator_id, tr_fr_reviewer_id';
+const langOf = (u: URL): PublicLang => { const l = u.searchParams.get('lang') || 'ar'; return l === 'ar' || isTrLang(l) ? (l as PublicLang) : 'ar'; };
 
 export async function GET(req: Request) {
   const u = new URL(req.url);
@@ -45,7 +50,8 @@ export async function GET(req: Request) {
 
   if (u.searchParams.get('list') === '1') {
     const { data } = await c.db.from('free_content_items').select(COLS).eq('status', 'published').order('published_at', { ascending: false }).limit(50);
-    return NextResponse.json({ ok: true, items: ((data || []) as any[]).map((r) => publicArticle(r)) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+    const lang = langOf(u);
+    return NextResponse.json({ ok: true, items: ((data || []) as any[]).map((r) => publicArticle(r, lang)) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
   }
 
   const slug = String(u.searchParams.get('slug') || '');
@@ -53,7 +59,7 @@ export async function GET(req: Request) {
     if (!isSlug(slug)) return bad('not_found', 404);
     const { data } = await c.db.from('free_content_items').select(COLS).eq('slug', slug).eq('status', 'published').maybeSingle();
     if (!data) return bad('not_found', 404);
-    return NextResponse.json({ ok: true, item: publicArticle(data as any) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+    return NextResponse.json({ ok: true, item: publicArticle(data as any, langOf(u)) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
   }
 
   if (u.searchParams.get('staff') === '1') {
@@ -62,6 +68,10 @@ export async function GET(req: Request) {
     const items = ((data || []) as any[]).map((r) => ({
       id: r.id, slug: r.slug, title: r.title_ar, body: r.body_ar, rights: r.rights, source: r.source_ar, status: r.status as FreeStatus,
       return_note: r.return_note, published_at: r.published_at, updated_at: r.updated_at,
+      translations: {
+        en: { title: r.title_en, body: r.body_en, source: r.source_en, status: r.tr_en_status as TrStatus, mine: Boolean(c.userId && r.tr_en_translator_id === c.userId), reviewed_by_me: Boolean(c.userId && r.tr_en_reviewer_id === c.userId) },
+        fr: { title: r.title_fr, body: r.body_fr, source: r.source_fr, status: r.tr_fr_status as TrStatus, mine: Boolean(c.userId && r.tr_fr_translator_id === c.userId), reviewed_by_me: Boolean(c.userId && r.tr_fr_reviewer_id === c.userId) },
+      },
       mine: Boolean(c.userId && r.author_id === c.userId),
       reviewed_by_me: Boolean(c.userId && r.reviewer_id === c.userId),
     }));
@@ -77,8 +87,43 @@ export async function POST(req: Request) {
   if (!c.userId) return bad('sign_in', 401);
   if (!STAFF.includes(c.role)) return bad('forbidden', 403);
   const isWriter = WRITERS.includes(c.role);
-  const action = String(b?.action || '') as Action;
+  const action = String(b?.action || '') as AnyAction;
   if (!ACTIONS.includes(action)) return bad('bad_action');
+
+  // ── إنشاء مسودة ──
+  // ── ترجمة: حفظ مسودة لغة (en أو fr) ──
+  if (action === 'translate' || action === 'approve_translation') {
+    const lang = String(b?.lang || '');
+    if (!isTrLang(lang)) return bad('bad_lang');
+    const f = trFields(lang as TrLang);
+    const id = String(b?.id || '');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return bad('bad_id');
+    const { data: row } = await c.db.from('free_content_items').select(COLS).eq('id', id).maybeSingle();
+    const cur = row as any;
+    if (!cur) return bad('not_found', 404);
+    if (action === 'translate') {
+      const t = translateTransition({ author_id: cur.author_id, status: cur.status }, c.userId, isWriter);
+      if (!t.ok) return bad(t.error, t.error === 'forbidden' ? 403 : 409);
+      const v = validateTranslation({ title: b?.title, body: b?.body, source: b?.source });
+      if (!v.ok) return bad('invalid', 422, { errors: v.errors });
+      const { data: upd, error } = await c.db.from('free_content_items').update({
+        [f.title]: v.value.title, [f.body]: v.value.body, [f.source]: v.value.source,
+        [f.status]: 'draft', [f.translator]: c.userId, [f.reviewer]: null, updated_at: new Date().toISOString(),
+      }).eq('id', id).eq('status', cur.status).select('id').maybeSingle();
+      if (error) return bad(error.message, 500);
+      if (!upd) return bad('state_changed', 409);
+      return NextResponse.json({ ok: true, id, lang, tr_status: 'draft' }, { headers: NO });
+    }
+    // approve_translation
+    const a = approveTranslationTransition({ author_id: cur.author_id, status: cur.status, tr_status: cur[f.status], translator_id: cur[f.translator] }, c.userId, isWriter);
+    if (!a.ok) return bad(a.error, a.error === 'forbidden' ? 403 : 409);
+    const { data: upd, error } = await c.db.from('free_content_items').update({
+      [f.status]: 'approved', [f.reviewer]: c.userId, updated_at: new Date().toISOString(),
+    }).eq('id', id).eq(f.status, 'draft').select('id').maybeSingle();
+    if (error) return bad(error.message.includes('tr_') ? 'translation_guard' : error.message, 500);
+    if (!upd) return bad('state_changed', 409);
+    return NextResponse.json({ ok: true, id, lang, tr_status: 'approved' }, { headers: NO });
+  }
 
   // ── إنشاء مسودة ──
   if (action === 'create') {
@@ -101,7 +146,7 @@ export async function POST(req: Request) {
   const { data: row } = await c.db.from('free_content_items').select(COLS).eq('id', id).maybeSingle();
   const cur = row as any;
   const article = cur ? { author_id: cur.author_id, status: cur.status as FreeStatus, rights: cur.rights, source_ar: cur.source_ar } : null;
-  const t = transition(article, action, c.userId, isWriter, b?.note);
+  const t = transition(article, action as Action, c.userId, isWriter, b?.note);
   if (!t.ok) return bad(t.error, t.error === 'not_found' ? 404 : 409);
 
   const now = new Date().toISOString();
