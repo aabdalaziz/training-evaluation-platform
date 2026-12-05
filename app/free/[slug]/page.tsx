@@ -17,7 +17,7 @@ const PAPER = '#FBF4EE', PLUM = '#3A1F36', CORAL = '#D4614A', INK = '#2A1626';
 export default function FreeArticlePage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug || '');
-  const [item, setItem] = useState<Item | null | 'missing' | 'lesson'>(null);
+  const [item, setItem] = useState<Item | null | 'missing' | 'lesson' | 'book'>(null);
   /* P86-د: الدرس له شكل مختلف (هدف وخطوة عملية)؛ يُعرض في مسار منفصل */
   const [lesson, setLesson] = useState<any>(null);
   /* P86-هـ: ملخص الكتاب له شكل خاص (مؤلف وأفكار وخلاصة) */
