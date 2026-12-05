@@ -6,7 +6,7 @@
  *  خالصة (بلا مكتبات خادم) وتُستعمل في الواجهة والـAPI والاختبارات.
  */
 
-export const FREE_KINDS = ['article', 'lesson'] as const;
+export const FREE_KINDS = ['article', 'lesson', 'book'] as const;
 export type FreeKind = typeof FREE_KINDS[number];
 
 export const FREE_STATUSES = ['draft', 'review', 'published', 'archived'] as const;
@@ -54,7 +54,7 @@ export function canApprove(article: { author_id: string | null; status: FreeStat
   if (article.author_id === actorId) return { ok: false, error: 'self_approval' };
   if (!article.rights || !(RIGHTS as readonly string[]).includes(article.rights)) return { ok: false, error: 'rights_missing' };
   /* P86-د: درس «محتوانا» لا يحتاج مصدراً (المصدر إلزامي لغير «محتوانا») */
-  const ownLesson = article.kind === 'lesson' && article.rights === 'ours';
+  const ownLesson = (article.kind === 'lesson' || article.kind === 'book') && article.rights === 'ours';
   if (!ownLesson && (!article.source_ar || article.source_ar.trim().length < SOURCE_MIN)) return { ok: false, error: 'source_missing' };
   return { ok: true };
 }
