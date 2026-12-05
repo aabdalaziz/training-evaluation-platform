@@ -17,12 +17,12 @@ import { RoomHead } from '../../components/RoomKit'; /* هـ-3 ح «عدّة ا�
 type InviteState = 'pending' | 'accepted' | 'expired' | 'revoked';
 const INVITE_STATE_AR: Record<InviteState, string> = { pending: 'بانتظار القبول', accepted: 'مقبولة', expired: 'منتهية', revoked: 'ملغاة' }; // نسخة عميل (lib/portal/roles يستورد crypto)
 
-type Role = { code: string; name_ar: string; name_en: string; scope: string; landing: string; permissions: string[]; is_staff: boolean; legacy_role: string | null; is_system: boolean; active: boolean; sort: number };
-type Grant = { id: string; user_id: string | null; email: string; role_code: string; org_id: string | null; source: string; created_at: string; note: string | null };
+type Role = { code: string; name_ar: string; name_en: string; scope: string; landing: string; permissions: string[]; is_staff: boolean; legacy_role: string | null; is_system: boolean; active: boolean; sort: number; cancelled_at?: string | null; cancel_reason?: string | null };
+type Grant = { id: string; user_id: string | null; email: string; role_code: string; org_id: string | null; source: string; created_at: string; note: string | null; expires_at?: string | null };
 type Inv = { id: string; email: string | null; full_name: string | null; role_codes: string[]; org_id: string | null; message: string | null; expires_at: string; created_at: string; state: InviteState; kind?: 'personal' | 'group'; max_uses?: number; uses?: number; label?: string | null };
 const GROUP_STATE_AR: Record<InviteState, string> = { pending: 'مفتوحة', accepted: 'اكتملت المقاعد', expired: 'منتهية', revoked: 'ملغاة' };
 type Org = { id: string; name_ar: string; name_en: string | null };
-type Data = { roles: Role[]; grants: Grant[]; invites: Inv[]; orgs: Org[]; me: { roles: string[]; admin: boolean }; invite_days: number };
+type Data = { roles: Role[]; grants: Grant[]; invites: Inv[]; orgs: Org[]; me: { roles: string[]; admin: boolean }; invite_days: number; separation?: { pairs: Array<[string, string]>; violations: Array<{ email: string; roles: [string, string] }>; task_owners: Array<{ task: string; role: string; owner: string; reverted: boolean }>; without_tasks: string[] } };
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleDateString('ar-SA-u-nu-latn', { dateStyle: 'medium' }) : '—';
 const SCOPE_AR: Record<string, string> = { platform: 'البوّابة', org: 'الجهة', personal: 'شخصي' };
 
@@ -31,7 +31,7 @@ export default function AdminRolesPage() {
   const [ready, setReady] = useState(false); const [error, setError] = useState(''); const [ok, setOk] = useState(''); const [tok, setTok] = useState(''); const [data, setData] = useState<Data | null>(null);
   const [tab, setTab] = useState<'invite' | 'grants' | 'invites' | 'catalog'>('invite'); const [busy, setBusy] = useState('');
   const [email, setEmail] = useState(''); const [fullName, setFullName] = useState(''); const [picked, setPicked] = useState<string[]>([]); const [orgId, setOrgId] = useState(''); const [message, setMessage] = useState(''); const [direct, setDirect] = useState(false);
-  const [group, setGroup] = useState(false); const [seats, setSeats] = useState(20); const [label, setLabel] = useState('');
+  const [group, setGroup] = useState(false); const [seats, setSeats] = useState(20); const [label, setLabel] = useState(''); const [exp, setExp] = useState(''); /* P87: تاريخ انتهاء الدور (فارغ = المدة الافتراضية) */
   const [made, setMade] = useState<{ url: string; text: string; expires_at: string; kind?: string; max_uses?: number; label?: string | null } | null>(null); const [q, setQ] = useState('');
   const [nr, setNr] = useState({ code: '', name_ar: '', name_en: '', scope: 'platform', landing: '/hub', is_staff: true, legacy_role: 'QUALITY_ANALYST', permissions: '' });
   const fresh = useCallback(async () => { const { data: s } = await db.auth.getSession(); const tk = s.session?.access_token || tok; if (tk !== tok) setTok(tk); return tk; }, [db, tok]);
@@ -45,6 +45,9 @@ export default function AdminRolesPage() {
   }, []);
   async function post(body: any) { return fetch('/api/admin/roles', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await fresh()}` }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => null); }
   const roles = data?.roles || []; const active = roles.filter(r => r.active); const admin = !!data?.me.admin;
+  /* P88: دور يتعارض مع ما اخترته في هذه الدعوة يُعطَّل ولا يُختار (فصل المهام) */
+  const sepPairs = data?.separation?.pairs || [];
+  const clashWith = (c: string) => sepPairs.some(([a, b]) => (a === c && picked.includes(b)) || (b === c && picked.includes(a)));
   const orgName = (id: string | null) => id ? (data?.orgs.find(o => o.id === id)?.name_ar || id.slice(0, 8)) : '—';
   const roleName = (c: string) => roles.find(r => r.code === c)?.name_ar || c;
   const toggle = (c: string) => setPicked(p => p.includes(c) ? p.filter(x => x !== c) : p.length >= 5 ? p : [...p, c]);
@@ -52,7 +55,7 @@ export default function AdminRolesPage() {
 
   async function submitInvite(e: React.FormEvent) {
     e.preventDefault(); setError(''); setOk(''); setMade(null); setBusy('invite');
-    const j = await post(group && !direct ? { action: 'invite', kind: 'group', label, max_uses: seats, roles: picked, org_id: orgId || null, message } : { action: direct ? 'grant' : 'invite', email, full_name: fullName, roles: picked, org_id: orgId || null, message });
+    const j = await post(group && !direct ? { action: 'invite', kind: 'group', label, max_uses: seats, roles: picked, org_id: orgId || null, message, expires_at: exp || null } : { action: direct ? 'grant' : 'invite', email, full_name: fullName, roles: picked, org_id: orgId || null, message, expires_at: exp || null });
     setBusy(''); if (!j?.success) { setError(j?.error || 'تعذّر'); return; }
     if (direct) { setOk(`مُنحت مباشرة: ${(j.granted || []).map(roleName).join(' · ') || 'لا جديد'}${j.already?.length ? ` (كانت لديه: ${j.already.map(roleName).join(' · ')})` : ''}`); }
     else setMade({ url: j.url, text: j.text, expires_at: j.expires_at, kind: j.kind, max_uses: j.max_uses, label: j.label });
@@ -116,9 +119,10 @@ export default function AdminRolesPage() {
               </div>}
               <fieldset><legend>الأدوار (حتى 5) — اختر ما يخصّه فقط</legend>
                 <div className="rl-roles" data-testid="inv-roles">
-                  {active.map(r => <label key={r.code} className={picked.includes(r.code) ? 'on' : ''}><input type="checkbox" checked={picked.includes(r.code)} onChange={() => toggle(r.code)} disabled={!admin} data-testid={`inv-role-${r.code}`} /><b>{r.name_ar}</b><span>{r.name_en} · {SCOPE_AR[r.scope]}{r.is_staff ? ' · طاقم' : ''}</span></label>)}
+                  {active.map(r => <label key={r.code} className={picked.includes(r.code) ? 'on' : ''}><input type="checkbox" checked={picked.includes(r.code)} onChange={() => toggle(r.code)} disabled={!admin || (!picked.includes(r.code) && clashWith(r.code))} data-testid={`inv-role-${r.code}`} title={clashWith(r.code) ? 'يتعارض مع دور اخترته (فصل المهام)' : undefined} /><b>{r.name_ar}</b><span>{r.name_en} · {SCOPE_AR[r.scope]}{r.is_staff ? ' · طاقم' : ''}</span></label>)}
                 </div>
               </fieldset>
+              <label>ينتهي الدور في (اتركه فارغًا لتطبيق مدة الدور الافتراضية)<input type="date" dir="ltr" value={exp} onChange={e => setExp(e.target.value)} disabled={!admin} data-testid="inv-expires" /></label>
               <div className="rl-two">
                 <label>الجهة {needOrg ? <em>(مطلوبة لدور «مسؤول المؤسسة»)</em> : '(اختياري)'}<select value={orgId} onChange={e => setOrgId(e.target.value)} disabled={!admin} data-testid="inv-org"><option value="">— بلا جهة —</option>{data?.orgs.map(o => <option key={o.id} value={o.id}>{o.name_ar}</option>)}</select></label>
                 <label>رسالة قصيرة تظهر في الدعوة (اختياري)<input value={message} onChange={e => setMessage(e.target.value)} maxLength={600} placeholder="مثال: نرحّب بك مديرًا لبرامج العربية ابتداءً من يناير" disabled={!admin} /></label>
@@ -133,7 +137,7 @@ export default function AdminRolesPage() {
           <section className="rm-card">
             <div className="rl-row"><input className="rl-search" value={q} onChange={e => setQ(e.target.value)} placeholder="ابحث بالبريد أو الدور…" aria-label="بحث" data-testid="grants-q" /><span className="rm-muted">{grants.length} صلاحية</span></div>
             <div className="rl-tablewrap"><table className="rm-table" data-testid="grants-table"><thead><tr><th>البريد</th><th>الدور</th><th>الجهة</th><th>المصدر</th><th>منذ</th><th>الحالة</th><th></th></tr></thead><tbody>
-              {grants.map(g => <tr key={g.id} data-testid="grant-row"><td dir="ltr">{g.email}</td><td><b>{roleName(g.role_code)}</b> <small>{g.role_code}</small></td><td>{orgName(g.org_id)}</td><td>{g.source === 'invite' ? 'دعوة' : g.source === 'manual' ? 'إسناد مباشر' : g.source}</td><td>{fmt(g.created_at)}</td><td>{g.user_id ? <span className="rl-tag ok">مرتبط بحساب</span> : <span className="rl-tag">بانتظار أول دخول</span>}</td><td>{admin && <button type="button" className="rl-x" onClick={() => revoke(g)} disabled={busy === g.id} data-testid="grant-revoke">إلغاء</button>}</td></tr>)}
+              {grants.map(g => <tr key={g.id} data-testid="grant-row"><td dir="ltr">{g.email}</td><td><b>{roleName(g.role_code)}</b> <small>{g.role_code}</small></td><td>{orgName(g.org_id)}</td><td>{g.source === 'invite' ? 'دعوة' : g.source === 'manual' ? 'إسناد مباشر' : g.source}</td><td>{fmt(g.created_at)}</td><td>{g.user_id ? <span className="rl-tag ok">مرتبط بحساب</span> : <span className="rl-tag">بانتظار أول دخول</span>}{g.expires_at && <small className="rm-muted" data-testid="grant-expires"> · {new Date(g.expires_at).getTime() <= Date.now() ? 'انتهى' : 'ينتهي'} {fmt(g.expires_at)}</small>}</td><td>{admin && <button type="button" className="rl-x" onClick={() => revoke(g)} disabled={busy === g.id} data-testid="grant-revoke">إلغاء</button>}</td></tr>)}
               {!grants.length && <tr><td colSpan={7} className="rm-muted">لا صلاحيات بعد — ابدأ بدعوة.</td></tr>}
             </tbody></table></div>
           </section>
@@ -152,7 +156,7 @@ export default function AdminRolesPage() {
         {tab === 'catalog' && (
           <section className="rm-card">
             <div className="rl-tablewrap"><table className="rm-table" data-testid="catalog-table"><thead><tr><th>الدور</th><th>الرمز</th><th>النطاق</th><th>الصفحة الرئيسة</th><th>إداري؟</th><th>جسر قديم</th><th>الحالة</th><th></th></tr></thead><tbody>
-              {roles.map(r => <tr key={r.code} data-testid="catalog-row"><td><b>{r.name_ar}</b><br /><small dir="ltr">{r.name_en}</small></td><td dir="ltr"><code>{r.code}</code></td><td>{SCOPE_AR[r.scope]}</td><td dir="ltr">{r.landing}</td><td>{r.is_staff ? 'نعم' : '—'}</td><td dir="ltr">{r.legacy_role || '—'}</td><td>{r.active ? <span className="rl-tag ok">فعّالة</span> : <span className="rl-tag">معطَّلة</span>}{r.is_system ? '' : <span className="rl-tag">مخصّصة</span>}</td><td>{admin && !r.is_system && <button type="button" className="rl-x" onClick={() => toggleRole(r)} disabled={busy === r.code}>{r.active ? 'تعطيل' : 'تفعيل'}</button>}</td></tr>)}
+              {roles.map(r => <tr key={r.code} data-testid="catalog-row"><td><b>{r.name_ar}</b><br /><small dir="ltr">{r.name_en}</small>{!r.is_system && <><br /><small className="rm-muted" dir="ltr" data-testid="role-tasks">{(r.permissions || []).join(' · ') || 'بلا مهام'}</small></>}</td><td dir="ltr"><code>{r.code}</code></td><td>{SCOPE_AR[r.scope]}</td><td dir="ltr">{r.landing}</td><td>{r.is_staff ? 'نعم' : '—'}</td><td dir="ltr">{r.legacy_role || '—'}</td><td>{r.cancelled_at ? <span className="rl-tag" data-testid="role-cancelled">ملغى — مهامه لمدير النظام</span> : r.active ? <span className="rl-tag ok">فعّالة</span> : <span className="rl-tag">معطَّلة</span>}{r.is_system ? '' : <span className="rl-tag">مخصّصة</span>}</td><td>{admin && !r.is_system && <button type="button" className="rl-x" onClick={() => toggleRole(r)} disabled={busy === r.code}>{r.active ? 'تعطيل' : 'تفعيل'}</button>}</td></tr>)}
             </tbody></table></div>
             {admin && (
               <form onSubmit={createRole} className="rl-form rl-newrole" data-testid="role-form">
