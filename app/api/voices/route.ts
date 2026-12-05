@@ -1,17 +1,19 @@
 // © 2026 Dr. Ahmed Mohamed Abdelaziz Badawi — All rights reserved. See COPYRIGHT.md
 /**
  * /api/voices — P85 «أصوات عن أَثَر»
- *  GET  ?public=1                 عام: المقتطفات المعتمدة فقط (لا شيء قبل K=5؛ لا عدد؛ لا معرّف ولا بريد)
+ *  GET  ?public=1                 عام: المقتطفات المعتمدة فقط (لا شيء قبل K=5؛ العدد الإجمالي بعد K؛ لا معرّف ولا بريد)
  *  GET  ?mine=1                   (مسجّل) آراؤه هو فقط
  *  GET  ?queue=1                  (الطاقم) الآراء بانتظار الاعتماد
  *  POST {kind, about, body, consent_name, display_name, consent_publish, media_id}   (مسجّل) إرسال رأي
+ *  POST {action:'save_draft', id?, ...}   (مسجّل) حفظ مسودة خاصة (لا تُحتسب في الحد ولا تظهر للطاقم)
+ *  POST {action:'send_draft', id, ...}    (مسجّل) إرسال مسودته للمراجعة
  *  POST {action:'approve', id}    (الطاقم) اعتماد — يتطلب موافقة الكاتب على النشر
  *  POST {action:'reject', id, reason?}   (الطاقم) رفض مع سبب اختياري
  * لا ذكاء اصطناعي يكتب أو يعدّل أو يعتمد. كل قرار نشر بشري.
  */
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { validateVoice, publicQuotes, overDailyLimit, cleanText, KIND_AR, ABOUT_AR, VOICE_K, VOICE_REASON_MAX, type VoiceRow } from '../../../lib/voices/voices';
+import { validateVoice, publicQuotes, overDailyLimit, startOfRiyadhDayMs, cleanText, KIND_AR, ABOUT_AR, VOICE_K, VOICE_REASON_MAX, type VoiceRow } from '../../../lib/voices/voices';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -68,7 +70,7 @@ export async function GET(req: Request) {
       .eq('status', 'approved').eq('consent_publish', true).order('created_at', { ascending: false }).limit(200);
     if (error) return bad('تعذّر تحميل الآراء', 500);
     const out = publicQuotes((data || []) as VoiceRow[], VOICE_K);
-    return NextResponse.json({ success: true, ready: out.ready, quotes: out.quotes }, { headers: NO_STORE });
+    return NextResponse.json({ success: true, ready: out.ready, total: out.total, quotes: out.quotes }, { headers: NO_STORE });
   }
 
   const me = await who(req, db);
@@ -86,7 +88,7 @@ export async function GET(req: Request) {
     const all = sp.get('queue') === 'all';
     const base = db.from('portal_voices').select('*');
     const { data, error } = all
-      ? await base.order('created_at', { ascending: false }).limit(200)
+      ? await base.neq('status', 'draft').order('created_at', { ascending: false }).limit(200)
       : await base.eq('status', 'pending').order('created_at', { ascending: true }).limit(100);
     if (error) return bad('تعذّر تحميل الطابور', 500);
     return NextResponse.json({ success: true, voices: (data || []).map(shape) }, { headers: NO_STORE });
@@ -138,9 +140,38 @@ export async function POST(req: Request) {
     if (!med) return bad('المرفق غير موجود أو لا يخصّك.');
   }
 
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const { count } = await db.from('portal_voices').select('id', { count: 'exact', head: true }).eq('user_id', me.id).gte('created_at', since);
+  const action = payload?.action;
+  const draftId = typeof payload?.id === 'string' && ID.test(payload.id) ? payload.id : null;
+  if ((action === 'send_draft') && !draftId) return bad('معرّف المسودة غير صالح');
+
+  // ---- حفظ مسودة: خاصة، لا تُحتسب في الحد اليومي
+  if (action === 'save_draft') {
+    if (draftId) {
+      const { data, error } = await db.from('portal_voices').update({ ...v.value })
+        .eq('id', draftId).eq('user_id', me.id).eq('status', 'draft').select('id,status,created_at').maybeSingle();
+      if (error || !data) return bad('تعذّر حفظ المسودة', 500);
+      return NextResponse.json({ success: true, id: data.id, status: data.status }, { headers: NO_STORE });
+    }
+    const { data, error } = await db.from('portal_voices').insert({ user_id: me.id, ...v.value, status: 'draft' })
+      .select('id,status,created_at').single();
+    if (error || !data) return bad('تعذّر حفظ المسودة', 500);
+    return NextResponse.json({ success: true, id: data.id, status: data.status }, { headers: NO_STORE });
+  }
+
+  // ---- إرسال للمراجعة (رأي جديد أو مسودة): يُحتسب في الحد اليومي بالتقويم
+  const since = new Date(startOfRiyadhDayMs(Date.now())).toISOString();
+  const { count } = await db.from('portal_voices').select('id', { count: 'exact', head: true })
+    .eq('user_id', me.id).neq('status', 'draft').gte('created_at', since);
   if (overDailyLimit(count || 0)) return bad('وصلت الحدّ اليومي للآراء. شكرًا لك، حاول غدًا.', 429);
+
+  if (action === 'send_draft') {
+    // created_at يُحدَّث عند الإرسال، حتى لا تتجاوز المسودات القديمة الحد
+    const { data, error } = await db.from('portal_voices')
+      .update({ ...v.value, status: 'pending', created_at: new Date().toISOString() })
+      .eq('id', draftId!).eq('user_id', me.id).eq('status', 'draft').select('id,status,created_at').maybeSingle();
+    if (error || !data) return bad('تعذّر إرسال المسودة', 500);
+    return NextResponse.json({ success: true, id: data.id, status: data.status }, { headers: NO_STORE });
+  }
 
   const { data, error } = await db.from('portal_voices').insert({
     user_id: me.id, ...v.value, status: 'pending',

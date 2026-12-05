@@ -25,6 +25,8 @@ function Inner() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(false);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [saved, setSaved] = useState('');
 
   useEffect(() => {
     supabase().auth.getSession().then(({ data }) => {
@@ -33,16 +35,21 @@ function Inner() {
     });
   }, []);
 
-  async function submit() {
-    setErr(''); setBusy(true);
+  async function post(action: 'submit' | 'save_draft' | 'send_draft') {
+    setErr(''); setSaved(''); setBusy(true);
     try {
       const res = await fetch('/api/voices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-        body: JSON.stringify({ kind, about, body, consent_name: consentName, display_name: consentName ? displayName : null, consent_publish: consentPublish, media_id: mediaId }),
+        body: JSON.stringify({
+          action: action === 'submit' ? undefined : action,
+          id: action === 'send_draft' || action === 'save_draft' ? (draftId || undefined) : undefined,
+          kind, about, body, consent_name: consentName, display_name: consentName ? displayName : null, consent_publish: consentPublish, media_id: mediaId,
+        }),
       });
       const j = await res.json();
       if (!res.ok || !j.success) { setErr(j.error || (ar ? 'تعذّر الإرسال' : 'Could not send')); return; }
+      if (action === 'save_draft') { setDraftId(j.id); setSaved(ar ? 'حُفظت المسودة. لم تُرسل بعد.' : 'Draft saved. Not sent yet.'); return; }
       setDone(true);
     } catch {
       setErr(ar ? 'تعذّر الاتصال. حاول مرة أخرى.' : 'Connection failed. Try again.');
@@ -103,9 +110,13 @@ function Inner() {
             {err && <p role="alert" style={{ color: '#9b1c1c', marginTop: 12 }}>{err}</p>}
 
             <div style={{ marginTop: 18 }}>
-              <button className="pt-btn" disabled={busy || body.trim().length < VOICE_MIN} onClick={submit}>
+              <button className="pt-btn" disabled={busy || body.trim().length < VOICE_MIN} onClick={() => post(draftId ? 'send_draft' : 'submit')}>
                 {busy ? (ar ? 'جارٍ الإرسال…' : 'Sending…') : (ar ? 'أرسل رأيي' : 'Send my view')}
               </button>
+              <button className="pt-btn" style={{ marginInlineStart: 8 }} disabled={busy || body.trim().length < VOICE_MIN} onClick={() => post('save_draft')}>
+                {ar ? 'احفظ كمسودة' : 'Save as draft'}
+              </button>
+              {saved && <p style={{ marginTop: 8 }}>{saved}</p>}
             </div>
           </>
         )}

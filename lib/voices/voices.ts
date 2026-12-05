@@ -21,7 +21,7 @@ export const VOICE_KINDS = ['learner', 'trainer', 'organization', 'practitioner'
 export const VOICE_ABOUT = ['athar', 'program', 'trainer', 'platform', 'other'] as const;
 export type VoiceKind = typeof VOICE_KINDS[number];
 export type VoiceAbout = typeof VOICE_ABOUT[number];
-export type VoiceStatus = 'pending' | 'approved' | 'rejected';
+export type VoiceStatus = 'draft' | 'pending' | 'approved' | 'rejected';
 
 export const KIND_AR: Record<VoiceKind, string> = {
   learner: 'متدرّب', trainer: 'مدرّب', organization: 'جهة', practitioner: 'ممارس', other: 'آخر',
@@ -69,10 +69,10 @@ export function validateVoice(raw: unknown): ValidResult<VoiceInput> {
 /** صيغة العرض العامة: بلا معرّف ولا بريد، والاسم فقط إذا أذن الكاتب. */
 export type PublicQuote = { id: string; kind_ar: string; about_ar: string; body: string; name: string | null; created_at: string };
 
-/** يعيد المقتطفات المعتمدة فقط، ولا يعرض شيئًا قبل بلوغ K. لا يعيد عددًا أبدًا. */
-export function publicQuotes(rows: VoiceRow[], k = VOICE_K): { ready: boolean; quotes: PublicQuote[] } {
+/** يعيد المقتطفات المعتمدة فقط، ولا يعرض شيئًا قبل بلوغ K. العدد يظهر فقط عند بلوغ K (قرار المستخدم). */
+export function publicQuotes(rows: VoiceRow[], k = VOICE_K): { ready: boolean; total: number; quotes: PublicQuote[] } {
   const approved = rows.filter(r => r.status === 'approved' && r.consent_publish);
-  if (approved.length < k) return { ready: false, quotes: [] };
+  if (approved.length < k) return { ready: false, total: 0, quotes: [] };
   const quotes = approved
     .slice()
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
@@ -85,10 +85,17 @@ export function publicQuotes(rows: VoiceRow[], k = VOICE_K): { ready: boolean; q
       name: r.consent_name && r.display_name ? r.display_name : null,
       created_at: r.created_at,
     }));
-  return { ready: true, quotes };
+  return { ready: true, total: approved.length, quotes };
 }
 
 /** هل بلغ الكاتب حدّ الإرسال اليومي؟ */
-export function overDailyLimit(countLast24h: number): boolean {
-  return countLast24h >= VOICE_DAILY_MAX;
+/** بداية اليوم التقويمي بتوقيت الرياض (UTC+3، بلا توقيت صيفي) كطابع زمني بالمللي ثانية. */
+export function startOfRiyadhDayMs(nowMs: number): number {
+  const OFFSET = 3 * 60 * 60 * 1000;
+  const DAY = 24 * 60 * 60 * 1000;
+  return Math.floor((nowMs + OFFSET) / DAY) * DAY - OFFSET;
+}
+
+export function overDailyLimit(countToday: number): boolean {
+  return countToday >= VOICE_DAILY_MAX;
 }

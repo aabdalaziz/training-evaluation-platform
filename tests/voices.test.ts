@@ -1,7 +1,7 @@
 // © 2026 Dr. Ahmed Mohamed Abdelaziz Badawi — All rights reserved. See COPYRIGHT.md
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateVoice, publicQuotes, overDailyLimit, VOICE_K, type VoiceRow } from '../lib/voices/voices';
+import { validateVoice, publicQuotes, overDailyLimit, startOfRiyadhDayMs, VOICE_K, type VoiceRow } from '../lib/voices/voices';
 
 const base = { kind: 'learner', about: 'athar', body: 'تجربتي مع أَثَر كانت واضحة ومفيدة لي جدًا في متابعة دروسي.', consent_name: false, display_name: null, consent_publish: false, media_id: null };
 
@@ -54,10 +54,11 @@ test('publicQuotes: لا شيء قبل بلوغ K آراء معتمدة', () => 
   assert.deepEqual(out.quotes, []);
 });
 
-test('publicQuotes: يعرض عند K ويحجب المعرّف والبريد والعدد', () => {
+test('publicQuotes: يعرض عند K مع العدد الإجمالي للمعتمدة، ويحجب المعرّف والبريد', () => {
   const rows = Array.from({ length: VOICE_K }, (_, i) => row(i));
   const out = publicQuotes(rows);
   assert.equal(out.ready, true);
+  assert.equal(out.total, VOICE_K);
   assert.equal(out.quotes.length, VOICE_K);
   for (const q of out.quotes) {
     assert.equal(Object.keys(q).includes('user_id'), false);
@@ -84,6 +85,13 @@ test('publicQuotes: الاسم يظهر فقط حين يوافق الكاتب', 
   assert.ok(first);
   assert.equal(first!.name, null);
   assert.ok(out.quotes.some(q => q.name === 'اسم 1'));
+});
+
+test('startOfRiyadhDayMs: بداية اليوم بتوقيت الرياض (UTC+3)', () => {
+  // 21:30 UTC = 00:30 الرياض في اليوم التالي، فتكون البداية 21:00 UTC
+  assert.equal(startOfRiyadhDayMs(Date.parse('2026-12-04T21:30:00Z')), Date.parse('2026-12-04T21:00:00Z'));
+  // 20:59 UTC = 23:59 الرياض، فتكون البداية في اليوم السابق 21:00 UTC
+  assert.equal(startOfRiyadhDayMs(Date.parse('2026-12-04T20:59:00Z')), Date.parse('2026-12-03T21:00:00Z'));
 });
 
 test('overDailyLimit: حدّ ثلاثة آراء في اليوم', () => {

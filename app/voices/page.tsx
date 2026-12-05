@@ -13,11 +13,12 @@ function Inner() {
   const ar = lang === 'ar';
   const [ready, setReady] = useState<boolean | null>(null);
   const [quotes, setQuotes] = useState<PublicQuote[]>([]);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     fetch('/api/voices?public=1', { cache: 'no-store' })
       .then(r => r.json())
-      .then(j => { setReady(!!j.ready); setQuotes(j.quotes || []); })
+      .then(j => { setReady(!!j.ready); setQuotes(j.quotes || []); setTotal(Number(j.total) || 0); })
       .catch(() => setReady(false));
   }, []);
 
@@ -35,7 +36,8 @@ function Inner() {
         {ready === false && (
           <p>{ar ? 'نجمع الآراء الأولى، وتظهر هنا بعد اعتمادها. شكرًا لصبرك.' : 'We are gathering the first voices. They appear here once approved. Thank you for your patience.'}</p>
         )}
-        {ready === true && (
+        {ready === true && (<>
+          <p style={{ marginBottom: 14, opacity: 0.85 }}>{ar ? `عدد الآراء المعتمدة: ${total}` : `Approved views: ${total}`}</p>
           <div className="pt-grid">
             {quotes.map(q => (
               <figure key={q.id} className="pt-card" style={{ margin: 0 }}>
@@ -46,7 +48,7 @@ function Inner() {
               </figure>
             ))}
           </div>
-        )}
+        </>)}
       </div></section>
     </main>
   );
