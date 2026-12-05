@@ -185,7 +185,7 @@ export default function FreeContentAdminPage() {
               <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>الهدف (جملة واحدة، {LESSON_GOAL_MAX} حرفاً كحد أقصى)
                 <input value={lGoal} maxLength={LESSON_GOAL_MAX} onChange={(e) => setLGoal(e.target.value)} style={input} />
               </label>
-              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>النص (<span dir="ltr">{wordCount(lBody)}</span> كلمة)
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}><span>النص (<span dir="ltr">{wordCount(lBody)}</span> كلمة)</span>
                 <textarea value={lBody} rows={8} onChange={(e) => setLBody(e.target.value)} style={{ ...input, lineHeight: 1.9 }} />
               </label>
               <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>الخطوة العملية (جملة واحدة، {LESSON_PRACTICE_MAX} حرفاً كحد أقصى)
@@ -227,11 +227,11 @@ export default function FreeContentAdminPage() {
                   <input type="number" value={bYear} min={BOOK_YEAR_MIN} max={BOOK_YEAR_MAX} onChange={(e) => setBYear(e.target.value)} style={input} />
                 </label>
               </div>
-              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>«لماذا يستحق القراءة» ({BOOK_WHY_MIN} إلى {BOOK_WHY_MAX} كلمة، الآن <span dir="ltr">{wordCount(bWhy)}</span>)
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}><span>«لماذا يستحق القراءة» ({BOOK_WHY_MIN} إلى {BOOK_WHY_MAX} كلمة، الآن <span dir="ltr">{wordCount(bWhy)}</span>)</span>
                 <textarea value={bWhy} rows={5} onChange={(e) => setBWhy(e.target.value)} style={{ ...input, lineHeight: 1.9 }} />
               </label>
               {bPoints.map((p, i) => (
-                <label key={i} style={{ display: 'grid', gap: 4, fontSize: 13 }}>الفكرة {i + 1} ({BOOK_POINT_MIN} إلى {BOOK_POINT_MAX} كلمة، الآن <span dir="ltr">{wordCount(p)}</span>)
+                <label key={i} style={{ display: 'grid', gap: 4, fontSize: 13 }}><span>الفكرة {i + 1} ({BOOK_POINT_MIN} إلى {BOOK_POINT_MAX} كلمة، الآن <span dir="ltr">{wordCount(p)}</span>)</span>
                   <textarea value={p} rows={3} onChange={(e) => setBPoints(bPoints.map((x, j) => (j === i ? e.target.value : x)))} style={{ ...input, lineHeight: 1.9 }} />
                 </label>
               ))}
