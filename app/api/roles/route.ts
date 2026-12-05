@@ -9,7 +9,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { readJson, crossSiteBrowserWrite } from '../../../lib/shield/body';
 import { rateLimit, ipOf, tooMany } from '../../../lib/shield/ratelimit';
-import { loadCatalog, myRoles, acceptInvite, hashToken, inviteState, normEmail, seatsLeft, isStaffRoles } from '../../../lib/portal/roles';
+import { loadCatalog, myRoles, acceptInvite, hashToken, inviteState, normEmail, seatsLeft, isStaffRoles, endedNoticesOf, ackEndNotices } from '../../../lib/portal/roles';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
@@ -39,7 +39,9 @@ export async function GET(req: Request) {
   /* P43-ب: الصلاحيات المجمّعة + هل أنا طاقم — يقرأها المتصفح ليبني غُرَف مركز القيادة (lib/portal/rooms.ts) بلا منطق خادمي */
   const permissions = Array.from(new Set(catalog.filter(c => r.roles.includes(c.code)).flatMap(c => c.permissions || []))).sort();
   const staff = isStaffRoles(r.roles, catalog);
-  return NextResponse.json({ success: true, roles: r.roles, landing: r.landing, grants: r.grants, permissions, staff, catalog: catalog.filter(c => r.roles.includes(c.code)).map(c => ({ code: c.code, name_ar: c.name_ar, name_en: c.name_en, landing: c.landing, scope: c.scope })), email: me.email });
+  /* P87: اعتذار الانتهاء — دور انتهت مدته أو سُحب ولم يُعرض اعتذاره بعد (يُعرض مرة واحدة، ولمن انتهى عنه فقط) */
+  const ended = await endedNoticesOf(db, me, r.roles, catalog);
+  return NextResponse.json({ success: true, roles: r.roles, landing: r.landing, grants: r.grants, permissions, staff, catalog: catalog.filter(c => r.roles.includes(c.code)).map(c => ({ code: c.code, name_ar: c.name_ar, name_en: c.name_en, landing: c.landing, scope: c.scope })), email: me.email, ended: ended.notices });
 }
 
 export async function POST(req: Request) {
@@ -52,6 +54,12 @@ export async function POST(req: Request) {
     const r = await acceptInvite(db, String(body.token || ''), me); if (!r.ok) return bad(r.error, r.code === 'not_found' ? 404 : 409, r.code);
     try { await db.from('portal_security_events').insert({ kind: 'roles_accept', severity: 'info', actor: me.email, user_id: me.id, ip: ipOf(req), meta: { roles: r.roles } }); } catch { /* ignore */ }
     return NextResponse.json({ success: true, roles: r.roles, landing: r.landing });
+  }
+  if (String(body.action) === 'ack_end') {
+    /* P87: الشخص يُقرّ أنه رأى الاعتذار — لا يُحذف شيء، يُسجَّل وقت الرؤية فقط */
+    const ids = Array.isArray(body.grant_ids) ? body.grant_ids.map((x: any) => String(x)).slice(0, 50) : [];
+    const n = await ackEndNotices(db, me, ids);
+    return NextResponse.json({ success: true, acknowledged: n });
   }
   return bad('إجراء غير معروف');
 }
