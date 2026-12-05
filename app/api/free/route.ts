@@ -103,7 +103,7 @@ export async function GET(req: Request) {
     if (!STAFF.includes(c.role)) return bad('forbidden', 403);
     const { data } = await c.db.from('free_content_items').select(COLS).order('updated_at', { ascending: false }).limit(200);
     const items = ((data || []) as any[]).map((r) => ({
-      id: r.id, slug: r.slug, kind: r.kind || 'article', goal: r.goal_ar || null, practice: r.practice_ar || null,
+      id: r.id, slug: r.slug, kind: r.kind || 'article', goal: r.goal_ar || null, practice: r.practice_ar || null, book: r.book_data || null,
       title: r.title_ar, body: r.body_ar, rights: r.rights, source: r.source_ar, status: r.status as FreeStatus,
       return_note: r.return_note, published_at: r.published_at, updated_at: r.updated_at,
       translations: {
