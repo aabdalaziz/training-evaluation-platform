@@ -61,7 +61,7 @@ function Inner() {
   return (
     <main className="pt-main">
       <section className="pt-pagehead"><div className="pt-wrap">
-        <div className="pt-crumbs"><Link href="/">{ar ? 'الرئيسة' : 'Home'}</Link> / <Link href="/voices">{ar ? 'تجربتي مع أثر' : 'My experience'}</Link> / <span>{ar ? 'اكتب رأيك' : 'Share'}</span></div>
+        <div className="pt-crumbs"><Link href="/">{ar ? 'الرئيسة' : 'Home'}</Link> / <Link href="/voices">{ar ? 'قالوا عن أثر' : 'What they say about Athar'}</Link> / <span>{ar ? 'اكتب رأيك' : 'Share'}</span></div>
         <h1>{ar ? 'اكتب رأيك في أَثَر' : 'Share your view of Athar'}</h1>
         <p>{ar ? 'اكتب، أو تكلّم، أو صوّر دقيقة. لا يُنشر شيء دون موافقتك، ولا يُنشر إلا بعد مراجعة بشرية.' : 'Write, speak, or record up to 90 seconds. Nothing is published without your consent, and only after human review.'}</p>
       </div></section>
@@ -89,7 +89,7 @@ function Inner() {
             <Channel
               lang={lang} value={body} onChange={setBody} tok={tok} maxLength={VOICE_MAX} rows={7}
               placeholder={ar ? `ما الذي تريد أن يعرفه غيرك عن تجربتك؟ (${VOICE_MIN}–${VOICE_MAX} حرفًا)` : `What should others know about your experience? (${VOICE_MIN}–${VOICE_MAX} characters)`}
-              context={{ type: 'free', title: ar ? 'تجربتي مع أثر' : 'My experience with Athar' }}
+              context={{ type: 'free', title: ar ? 'قالوا عن أثر' : 'What they say about Athar' }}
               onMedia={(m: ChannelMedia) => setMediaId(m.id)}
             />
 

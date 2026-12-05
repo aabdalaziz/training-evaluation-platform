@@ -55,7 +55,7 @@ export default function AdminVoicesPage() {
 
   return (
     <main style={{ padding: 24, maxWidth: 820, margin: '0 auto' }}>
-      <h1>تجربتي مع أثر — الاعتماد</h1>
+      <h1>قالوا عن أثر — الاعتماد</h1>
       <p>كل رأي يُعتمد بعد قراءتك، ولا يُنشر إلا إذا وافق كاتبه على النشر.</p>
       <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
         <button aria-pressed={mode === 'pending'} onClick={() => switchMode('pending')}>المعلّقة</button>
