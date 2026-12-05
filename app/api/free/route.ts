@@ -1,0 +1,123 @@
+/**
+ * P86-ب — /api/free «المساحة الحرة» (مقال الأسبوع)
+ *  GET ?list=1                     → عامّ: المقالات المنشورة (بلا معرّفات)
+ *  GET ?slug=<الرابط>              → عامّ: مقال منشور واحد، وغير المنشور = 404
+ *  GET ?staff=1 (طاقم)              → كل المقالات بحالاتها، مع علامة «أنا الكاتب»
+ *  POST (طاقم) { action:'create'|'update'|'submit'|'return'|'approve'|'archive', id?, title?, body?, rights?, source?, note? }
+ * الكتابة والاعتماد عبر المسار نفسه، وكل انتقال يمرّ بـ transition() ثم يُحدَّث بشرط الحالة الحالية (لا سباق).
+ */
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { randomBytes } from 'node:crypto';
+import { normEmail } from '../../../lib/portal/roles';
+import {
+  transition, validateArticle, publicArticle, makeSlug, isSlug, type Action, type FreeStatus,
+} from '../../../lib/free/content';
+
+export const runtime = 'nodejs'; export const dynamic = 'force-dynamic'; export const maxDuration = 15;
+const bad = (error: string, status = 400, extra: Record<string, unknown> = {}) => NextResponse.json({ ok: false, error, ...extra }, { status });
+const NO = { 'Cache-Control': 'private, no-store' };
+const STAFF = ['PLATFORM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'PROGRAM_MANAGER', 'QUALITY_ANALYST'];
+const WRITERS = ['PLATFORM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'PROGRAM_MANAGER'];
+const ACTIONS: Action[] = ['create', 'update', 'submit', 'return', 'approve', 'archive'];
+
+async function ctx(req: Request) {
+  const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL; const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY; const SVC = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!URL_ || !ANON || !SVC) return { error: bad('server_not_configured', 500) };
+  const db = createClient(URL_, SVC, { auth: { persistSession: false } });
+  const auth = req.headers.get('authorization') || ''; const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (token) {
+    const userDb = createClient(URL_, ANON, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+    const { data } = await userDb.auth.getUser(token);
+    if (data?.user?.id) {
+      const { data: prof } = await db.from('profiles').select('role').eq('id', data.user.id).maybeSingle();
+      return { db, userId: data.user.id, email: normEmail(data.user.email || ''), role: String((prof as any)?.role || '').toUpperCase() };
+    }
+  }
+  return { db, userId: null as string | null, email: '', role: '' };
+}
+
+const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at';
+
+export async function GET(req: Request) {
+  const u = new URL(req.url);
+  const c = await ctx(req); if ('error' in c) return c.error;
+
+  if (u.searchParams.get('list') === '1') {
+    const { data } = await c.db.from('free_content_items').select(COLS).eq('status', 'published').order('published_at', { ascending: false }).limit(50);
+    return NextResponse.json({ ok: true, items: ((data || []) as any[]).map((r) => publicArticle(r)) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+  }
+
+  const slug = String(u.searchParams.get('slug') || '');
+  if (slug) {
+    if (!isSlug(slug)) return bad('not_found', 404);
+    const { data } = await c.db.from('free_content_items').select(COLS).eq('slug', slug).eq('status', 'published').maybeSingle();
+    if (!data) return bad('not_found', 404);
+    return NextResponse.json({ ok: true, item: publicArticle(data as any) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+  }
+
+  if (u.searchParams.get('staff') === '1') {
+    if (!STAFF.includes(c.role)) return bad('forbidden', 403);
+    const { data } = await c.db.from('free_content_items').select(COLS).order('updated_at', { ascending: false }).limit(200);
+    const items = ((data || []) as any[]).map((r) => ({
+      id: r.id, slug: r.slug, title: r.title_ar, body: r.body_ar, rights: r.rights, source: r.source_ar, status: r.status as FreeStatus,
+      return_note: r.return_note, published_at: r.published_at, updated_at: r.updated_at,
+      mine: Boolean(c.userId && r.author_id === c.userId),
+      reviewed_by_me: Boolean(c.userId && r.reviewer_id === c.userId),
+    }));
+    return NextResponse.json({ ok: true, items, can_write: WRITERS.includes(c.role) }, { headers: NO });
+  }
+
+  return bad('unknown_query');
+}
+
+export async function POST(req: Request) {
+  let b: any; try { b = await req.json(); } catch { return bad('invalid_json'); }
+  const c = await ctx(req); if ('error' in c) return c.error;
+  if (!c.userId) return bad('sign_in', 401);
+  if (!STAFF.includes(c.role)) return bad('forbidden', 403);
+  const isWriter = WRITERS.includes(c.role);
+  const action = String(b?.action || '') as Action;
+  if (!ACTIONS.includes(action)) return bad('bad_action');
+
+  // ── إنشاء مسودة ──
+  if (action === 'create') {
+    const t = transition(null, 'create', c.userId, isWriter);
+    if (!t.ok) return bad(t.error, 403);
+    const v = validateArticle(b);
+    if (!v.ok) return bad('invalid', 422, { errors: v.errors });
+    const slug = makeSlug('article', new Date(), randomBytes(3).toString('base64url'));
+    const { data, error } = await c.db.from('free_content_items').insert({
+      kind: 'article', slug, title_ar: v.value.title, body_ar: v.value.body, rights: v.value.rights, source_ar: v.value.source,
+      status: 'draft', author_id: c.userId,
+    }).select('id, slug').single();
+    if (error) return bad(error.message, 500);
+    return NextResponse.json({ ok: true, id: (data as any).id, slug: (data as any).slug, status: 'draft' }, { headers: NO });
+  }
+
+  // ── إجراءات على مقال موجود ──
+  const id = String(b?.id || '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return bad('bad_id');
+  const { data: row } = await c.db.from('free_content_items').select(COLS).eq('id', id).maybeSingle();
+  const cur = row as any;
+  const article = cur ? { author_id: cur.author_id, status: cur.status as FreeStatus, rights: cur.rights, source_ar: cur.source_ar } : null;
+  const t = transition(article, action, c.userId, isWriter, b?.note);
+  if (!t.ok) return bad(t.error, t.error === 'not_found' ? 404 : 409);
+
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = { status: t.to, updated_at: now };
+  if (action === 'update') {
+    const v = validateArticle({ title: b?.title ?? cur.title_ar, body: b?.body ?? cur.body_ar, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
+    if (!v.ok) return bad('invalid', 422, { errors: v.errors });
+    Object.assign(patch, { title_ar: v.value.title, body_ar: v.value.body, rights: v.value.rights, source_ar: v.value.source });
+  }
+  if (action === 'approve') { patch.reviewer_id = c.userId; patch.published_at = now; patch.return_note = null; }
+  if (action === 'return') patch.return_note = String(b?.note || '').trim().slice(0, 300);
+  if (action === 'submit') patch.return_note = null;
+
+  // تحديث بشرط الحالة الحالية: لو تغيّرت في الأثناء يفشل بدل أن يكتب فوقها
+  const { data: updated, error } = await c.db.from('free_content_items').update(patch).eq('id', id).eq('status', cur.status).select('id, slug, status').maybeSingle();
+  if (error) return bad(error.message.includes('free_content_publish_guard') ? 'publish_guard' : error.message, 500);
+  if (!updated) return bad('state_changed', 409);
+  return NextResponse.json({ ok: true, id, slug: (updated as any).slug, status: (updated as any).status }, { headers: NO });
+}

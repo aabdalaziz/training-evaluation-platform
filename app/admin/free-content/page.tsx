@@ -1,0 +1,151 @@
+'use client';
+// P86-ب — لوحة «المساحة الحرة» للطاقم: كتابة مقال الأسبوع، إرساله، مراجعته من شخص آخر، ونشره أو إرجاعه بسبب.
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useRouter } from 'next/navigation';
+import { supabase } from '../../../lib/supabase/client';
+import PortalAdminTabs from '../../components/PortalAdminTabs';
+import { RIGHTS, RIGHTS_AR, STATUS_AR, TITLE_MAX, BODY_MAX, SOURCE_MAX, RETURN_MIN, type Rights, type FreeStatus } from '../../../lib/free/content';
+
+type Row = { id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean };
+const CORAL = '#D4614A', PLUM = '#3A1F36';
+const card: CSSProperties = { background: '#fff', border: '1px solid #EADBCB', borderRadius: 14, padding: '14px 16px' };
+const input: CSSProperties = { padding: 8, borderRadius: 8, border: '1px solid #D9C7B8', fontFamily: 'inherit', fontSize: 14, width: '100%', boxSizing: 'border-box' };
+const btn = (primary = false): CSSProperties => ({ background: primary ? CORAL : 'transparent', color: primary ? '#fff' : PLUM, border: primary ? 0 : '1px solid #D9C7B8', borderRadius: 10, padding: '7px 14px', fontWeight: 800, cursor: 'pointer', fontSize: 13 });
+const ERR: Record<string, string> = {
+  forbidden: 'ليس لديك صلاحية لهذا الإجراء.', not_draft: 'المقال ليس مسودة.', not_in_review: 'المقال ليس بانتظار المراجعة.',
+  self_approval: 'لا يعتمد الكاتب مقاله. يحتاج مراجعاً آخر.', rights_missing: 'حدّد حالة الحقوق أولاً.', source_missing: 'أضف المصدر أولاً.',
+  return_note_required: `اكتب سبب الإرجاع (${RETURN_MIN} أحرف على الأقل).`, not_published: 'لا يُؤرشف إلا المنشور.', state_changed: 'تغيّرت حالة المقال منذ فتحت الصفحة. حدّث الصفحة.',
+  publish_guard: 'رُفض النشر: يلزم مراجع غير الكاتب.', sign_in: 'سجّل الدخول أولاً.',
+};
+
+export default function FreeContentAdminPage() {
+  const router = useRouter();
+  const db = useMemo(() => supabase(), []);
+  const [tok, setTok] = useState('');
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [canWrite, setCanWrite] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [rights, setRights] = useState<Rights>('ours');
+  const [source, setSource] = useState('');
+  const [notes, setNotes] = useState<Record<string, string>>({});
+
+  const token = async () => { const { data } = await db.auth.getSession(); return data.session?.access_token || tok || ''; };
+
+  async function load() {
+    const t = await token();
+    if (!t) { router.replace('/login?next=/admin/free-content'); return; }
+    setTok(t);
+    const r = await fetch('/api/free?staff=1', { headers: { Authorization: `Bearer ${t}` }, cache: 'no-store' });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j?.ok) { setMsg({ kind: 'err', text: j?.error === 'forbidden' ? 'هذه الصفحة للطاقم المصرّح له فقط.' : 'تعذّر تحميل المقالات.' }); setRows([]); return; }
+    setRows(j.items); setCanWrite(Boolean(j.can_write));
+  }
+  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  async function call(payload: Record<string, unknown>, okText: string) {
+    setBusy(true); setMsg(null);
+    const t = tok || (await token());
+    const r = await fetch('/api/free', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify(payload) });
+    const j = await r.json().catch(() => null);
+    setBusy(false);
+    if (!r.ok || !j?.ok) {
+      const e = j?.errors ? (j.errors as string[]).join(' · ') : (ERR[j?.error] || 'تعذّر تنفيذ الإجراء.');
+      setMsg({ kind: 'err', text: e }); return false;
+    }
+    setMsg({ kind: 'ok', text: okText });
+    await load();
+    return true;
+  }
+
+  async function create() {
+    const ok = await call({ action: 'create', title, body, rights, source }, 'حُفظت المسودة. أرسلها للمراجعة من القائمة أدناه.');
+    if (ok) { setTitle(''); setBody(''); setSource(''); }
+  }
+
+  const sections: { s: FreeStatus; label: string }[] = [
+    { s: 'review', label: 'بانتظار المراجعة' }, { s: 'draft', label: 'المسودات' }, { s: 'published', label: 'المنشورة' }, { s: 'archived', label: 'المؤرشفة' },
+  ];
+
+  return (
+    <main dir="rtl" style={{ minHeight: '100vh', background: '#FBF4EE', color: '#2A1626', padding: '18px 16px 60px', fontFamily: 'system-ui, sans-serif' }}>
+      <PortalAdminTabs />
+      <div style={{ maxWidth: 1000, margin: '0 auto', display: 'grid', gap: 14 }}>
+        <header>
+          <h1 style={{ margin: '6px 0 4px', fontSize: 24, color: PLUM }}>المساحة الحرة — مقال الأسبوع</h1>
+          <p style={{ margin: 0, color: '#6B5A66', fontSize: 14, lineHeight: 1.8 }}>
+            لا يُنشر أي مقال إلا بعد أن يراجعه شخص غير كاتبه، وبعد تحديد حقوقه ومصدره. الكاتب لا يعتمد مقاله.
+          </p>
+        </header>
+
+        {msg && <div role="alert" style={{ ...card, borderInlineStart: `5px solid ${msg.kind === 'ok' ? '#5EA8A0' : CORAL}`, fontWeight: 700 }}>{msg.text}</div>}
+
+        {canWrite && (
+          <section style={card}>
+            <h2 style={{ margin: '0 0 10px', fontSize: 16, color: PLUM }}>مسودة جديدة</h2>
+            <div style={{ display: 'grid', gap: 10 }}>
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>العنوان ({TITLE_MAX} حرفاً كحد أقصى)
+                <input value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} style={input} />
+              </label>
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>النص (بين فقرتين سطر فارغ، {BODY_MAX} حرفاً كحد أقصى)
+                <textarea value={body} maxLength={BODY_MAX} rows={10} onChange={(e) => setBody(e.target.value)} style={{ ...input, lineHeight: 1.9 }} />
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>حالة الحقوق
+                  <select value={rights} onChange={(e) => setRights(e.target.value as Rights)} style={input}>
+                    {RIGHTS.map((r) => <option key={r} value={r}>{RIGHTS_AR[r]}</option>)}
+                  </select>
+                </label>
+                <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>المصدر أو الإشارة ({SOURCE_MAX} حرفاً كحد أقصى)
+                  <input value={source} maxLength={SOURCE_MAX} onChange={(e) => setSource(e.target.value)} style={input} />
+                </label>
+              </div>
+              <div><button type="button" disabled={busy} onClick={() => void create()} style={btn(true)}>حفظ كمسودة</button></div>
+            </div>
+          </section>
+        )}
+
+        {rows === null && <p style={{ color: PLUM }}>…</p>}
+
+        {rows && sections.map(({ s, label }) => {
+          const list = rows.filter((r) => r.status === s);
+          return (
+            <section key={s} style={card}>
+              <h2 style={{ margin: '0 0 10px', fontSize: 16, color: PLUM }}>{label} <span style={{ color: '#8A7A84', fontSize: 13 }}>({list.length})</span></h2>
+              {list.length === 0 && <p style={{ margin: 0, color: '#8A7A84', fontSize: 13 }}>لا شيء هنا.</p>}
+              <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10 }}>
+                {list.map((r) => (
+                  <li key={r.id} style={{ border: '1px solid #F0E4D8', borderRadius: 12, padding: '12px 14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      <b style={{ color: PLUM }}>{r.title}</b>
+                      <span style={{ fontSize: 12, color: '#8A7A84' }}>{STATUS_AR[r.status]} · {RIGHTS_AR[r.rights]} · {r.mine ? 'كتبتَه أنت' : 'كاتب آخر'}</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#8A7A84', marginTop: 4 }}>المصدر: {r.source}</div>
+                    {r.return_note && <div style={{ fontSize: 13, color: '#9A3B2C', marginTop: 6 }}>سبب الإرجاع: {r.return_note}</div>}
+                    <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.9, textAlign: 'justify', maxHeight: 96, overflow: 'hidden' }}>{r.body}</p>
+
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
+                      {r.status === 'draft' && r.mine && <button type="button" disabled={busy} onClick={() => void call({ action: 'submit', id: r.id }, 'أُرسلت للمراجعة.')} style={btn(true)}>إرسال للمراجعة</button>}
+                      {r.status === 'review' && !r.mine && (
+                        <>
+                          <button type="button" disabled={busy} onClick={() => void call({ action: 'approve', id: r.id }, 'نُشر المقال.')} style={btn(true)}>اعتماد ونشر</button>
+                          <input value={notes[r.id] || ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} placeholder={`سبب الإرجاع (${RETURN_MIN} أحرف)`} style={{ ...input, width: 260 }} />
+                          <button type="button" disabled={busy} onClick={() => void call({ action: 'return', id: r.id, note: notes[r.id] || '' }, 'أُرجع إلى الكاتب بسبب.')} style={btn()}>إرجاع</button>
+                        </>
+                      )}
+                      {r.status === 'review' && r.mine && <span style={{ fontSize: 13, color: '#8A7A84' }}>بانتظار مراجع غيرك.</span>}
+                      {r.status === 'published' && <button type="button" disabled={busy} onClick={() => void call({ action: 'archive', id: r.id }, 'أُرشف المقال.')} style={btn()}>أرشفة</button>}
+                      {r.status === 'published' && <a href={`/free/${r.slug}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: CORAL, fontWeight: 800 }}>فتح الصفحة العامة</a>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </main>
+  );
+}

@@ -84,6 +84,7 @@ export const ROOMS: Room[] = [
   { href: '/admin/voices', label: 'تجربتي مع أثر', hint: 'اعتماد التجارب قبل النشر', icon: 'certificate', perms: ['programs.write'] },
   { href: '/admin/pulse', label: 'نبض أَثَر', hint: 'شريط أخبار المناطق · تقييم الخدمة', icon: 'spark', perms: ['programs.write', 'reports.read'] }, /* هـ-1/4 */
   { href: '/admin/service-survey', label: 'استبانة نهاية الخدمة', hint: 'مجاميع الرضا والتوصية · دعوات الخدمة (بلا إجابات فردية)', icon: 'star', perms: ['reports.read'] }, /* P86-أ */
+  { href: '/admin/free-content', label: 'المساحة الحرة', hint: 'مقال الأسبوع · مراجعة بشرية قبل النشر', icon: 'book', perms: ['programs.write'] }, /* P86-ب */
   { href: '/admin/diplomas', label: 'الدبلومات', hint: 'المقرّرات ⇄ البرامج · الخروج والعودة · «لا انسحاب بلا شيء»', icon: 'award', perms: ['programs.write', 'reports.read'] }, /* هـ-1/5 */
   { href: '/admin/needs', label: 'الاحتياجات التدريبية', hint: 'ما يطلبه الممارسون قبل أن يُكتب البرنامج', icon: 'spark', perms: ['programs.write'] },
   { href: '/admin/rehearsals', label: 'التدريب التبادلي', hint: 'التمرين التبادلي بين الممارسين', icon: 'users', perms: ['programs.write'] },
