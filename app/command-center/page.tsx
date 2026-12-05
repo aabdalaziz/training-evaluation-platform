@@ -189,26 +189,26 @@ export default function CommandCenterPage() {
               </div>
             </div>
             <div className="cc-tiles">
-              <Tile icon="send" label="استجابات اليوم" value={kToday.responses} sub={kToday.measurements ? `متوسط اليوم ${kToday.mean.toFixed(2)}` : 'لا استجابات بعد اليوم'} />
-              <Tile icon="evaluations" label="استجابات النطاق" value={k.responses} sub={`يومي ${k.daily} · ختامي ${k.final}`} delta={cmp?.deltaResponses ?? null} />
-              <Tile icon="programs" label="برامج نشطة" value={activePrograms} sub={`${raw.programs.length} إجمالي البرامج`} />
-              <Tile icon="school" label="الشُّعب / المدرّبون" value={`${raw.classrooms.length} / ${raw.trainers.length}`} sub={`${k.rooms} شعبة نشطة في النطاق`} />
-              <Tile icon="alert" label="محاور تحتاج تدخلًا" value={actions.filter(a => a.priority === 'HIGH').length} sub={`${actions.length} إجراء مقترح`} tone={actions.some(a => a.priority === 'HIGH') ? '#F0A48C' : '#5EA8A0'} />
-              <Tile icon="laptop" label="استبيان التعلم عن بُعد" value={raw.remoteResponses} sub="إجمالي الاستجابات" />
+              <Tile icon="send" accent="#5EA8A0" label="استجابات اليوم" value={kToday.responses} sub={kToday.measurements ? `متوسط اليوم ${kToday.mean.toFixed(2)}` : 'لا استجابات بعد اليوم'} />
+              <Tile icon="evaluations" accent="#D9A866" label="استجابات النطاق" value={k.responses} sub={`يومي ${k.daily} · ختامي ${k.final}`} delta={cmp?.deltaResponses ?? null} />
+              <Tile icon="programs" accent="#F1D9A8" label="برامج نشطة" value={activePrograms} sub={`${raw.programs.length} إجمالي البرامج`} />
+              <Tile icon="school" accent="#F6EBE0" label="الشُّعب / المدرّبون" value={`${raw.classrooms.length} / ${raw.trainers.length}`} sub={`${k.rooms} شعبة نشطة في النطاق`} />
+              <Tile icon="alert" accent="#F0A48C" label="محاور تحتاج تدخلًا" value={actions.filter(a => a.priority === 'HIGH').length} sub={`${actions.length} إجراء مقترح`} tone={actions.some(a => a.priority === 'HIGH') ? '#F0A48C' : '#5EA8A0'} />
+              <Tile icon="laptop" accent="#E8795C" label="استبيان التعلم عن بُعد" value={raw.remoteResponses} sub="إجمالي الاستجابات" />
             </div>
           </section>
 
           {/* ===== الصف الثاني: الاتجاه + المحاور + التنبيهات ===== */}
           <section className="cc-row2">
-            <div className="cc-card">
+            <div className="cc-card" style={{ ['--acc' as any]: '#5EA8A0' }}>
               <h2><Icon name="trend" size={18} />الاتجاه اليومي — آخر 14 يومًا <small>الخط الذهبي = المستهدف {TARGET}</small></h2>
               <Trend series={series} />
             </div>
-            <div className="cc-card">
+            <div className="cc-card" style={{ ['--acc' as any]: '#D9A866' }}>
               <h2><Icon name="shield" size={18} />أداء المحاور <small>مقابل المستهدف</small></h2>
               <Bars rows={axes.slice(0, 7)} />
             </div>
-            <div className="cc-card cc-alerts">
+            <div className="cc-card cc-alerts" style={{ ['--acc' as any]: '#F0A48C' }}>
               <h2><Icon name="alert" size={18} />التنبيهات</h2>
               <ul>{alerts.slice(0, 7).map((a, i) => <li key={i} className={a.level}><i />{a.text}</li>)}</ul>
             </div>
@@ -216,15 +216,15 @@ export default function CommandCenterPage() {
 
           {/* ===== الصف الثالث: المدرّبون + الشُّعب + قرار اليوم ===== */}
           <section className="cc-row3">
-            <div className="cc-card">
+            <div className="cc-card" style={{ ['--acc' as any]: '#F1D9A8' }}>
               <h2><Icon name="users" size={18} />ترتيب المدرّبين <small>n ≥ {THRESHOLDS.minSample}</small></h2>
               <Rank rows={trainers.filter(r => r.responses >= THRESHOLDS.minSample).sort((a, b) => b.mean - a.mean).slice(0, 6)} empty="لا توجد عينة كافية للمدرّبين في هذا النطاق" />
             </div>
-            <div className="cc-card">
+            <div className="cc-card" style={{ ['--acc' as any]: '#8FD0C8' }}>
               <h2><Icon name="school" size={18} />ترتيب الشُّعب</h2>
               <Rank rows={rooms.sort((a, b) => b.mean - a.mean).slice(0, 6)} empty="لا توجد بيانات شُعب في هذا النطاق" />
             </div>
-            <div className="cc-card cc-decision">
+            <div className="cc-card cc-decision" style={{ ['--acc' as any]: '#D4614A' }}>
               <h2><Icon name="target" size={18} />قرار اليوم</h2>
               {decision ? (
                 <>
@@ -259,9 +259,9 @@ export default function CommandCenterPage() {
 }
 
 /* ===== مكوّنات ===== */
-function Tile({ icon, label, value, sub, delta, tone }: { icon: IconName; label: string; value: string | number; sub?: string; delta?: number | null; tone?: string }) {
+function Tile({ icon, label, value, sub, delta, tone, accent }: { icon: IconName; label: string; value: string | number; sub?: string; delta?: number | null; tone?: string; accent?: string }) {
   return (
-    <div className="cc-tile">
+    <div className="cc-tile" style={accent ? { ['--acc' as any]: accent } : undefined}>
       <span className="cc-tile-ico"><Icon name={icon} size={18} /></span>
       <small>{label}</small>
       <b className="ltr" style={tone ? { color: tone } : undefined}>{value}</b>
@@ -377,9 +377,9 @@ body.cc-present .global-nav{display:none !important;}
 .cc-row1{display:grid;grid-template-columns:1.1fr 1.4fr;gap:14px;margin-bottom:14px;}
 .cc-row2{display:grid;grid-template-columns:1.5fr 1.1fr 1fr;gap:14px;margin-bottom:14px;}
 .cc-row3{display:grid;grid-template-columns:1fr 1fr 1.1fr;gap:14px;}
-.cc-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;min-width:0;}
+.cc-card{background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--acc,transparent);border-radius:14px;padding:16px 18px;min-width:0;}
 .cc-card h2{margin:0 0 12px;font-size:15px;font-weight:800;color:#fff;display:flex;align-items:center;gap:8px;}
-.cc-card h2 svg{color:var(--teal);}
+.cc-card h2 svg{color:var(--acc,var(--teal));}
 .cc-card h2 small{margin-inline-start:auto;color:var(--muted);font-size:11.5px;font-weight:600;}
 .cc-empty{color:var(--muted);text-align:center;padding:26px 10px;font-weight:600;font-size:13px;}
 
@@ -400,8 +400,8 @@ body.cc-present .global-nav{display:none !important;}
 
 /* tiles */
 .cc-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
-.cc-tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto;column-gap:10px;align-items:center;}
-.cc-tile-ico{grid-row:1/4;width:38px;height:38px;border-radius:10px;background:rgba(94,168,160,.14);color:var(--teal);display:inline-flex;align-items:center;justify-content:center;align-self:start;}
+.cc-tile{background:var(--card);border:1px solid var(--line);border-inline-start:3px solid var(--acc,transparent);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto auto;column-gap:10px;align-items:center;}
+.cc-tile-ico{grid-row:1/4;width:38px;height:38px;border-radius:10px;background:color-mix(in srgb,var(--acc,#5EA8A0) 18%,transparent);color:var(--acc,var(--teal));display:inline-flex;align-items:center;justify-content:center;align-self:start;}
 .cc-tile small{color:var(--muted);font-weight:700;font-size:12px;}
 .cc-tile b{font-size:26px;font-weight:900;color:#fff;line-height:1.15;}
 .cc-tile span{color:#B3A5AE;font-size:11.5px;font-weight:600;}
@@ -435,7 +435,7 @@ body.cc-present .global-nav{display:none !important;}
 .cc-rank b{font-size:16px;font-weight:900;}
 
 /* decision */
-.cc-decision{border-inline-start:4px solid var(--gold);}
+.cc-decision{border-inline-start:4px solid var(--acc,var(--gold));}
 .cc-pri{display:inline-block;font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;margin-bottom:8px;}
 .cc-pri.HIGH{background:rgba(240,164,140,.18);color:#F3C4B6;} .cc-pri.MED{background:rgba(217,168,102,.18);color:#E9C98A;} .cc-pri.LOW{background:rgba(94,168,160,.18);color:#BFE1DC;}
 .cc-decision b{display:block;font-size:17px;font-weight:800;color:#fff;margin-bottom:6px;}
