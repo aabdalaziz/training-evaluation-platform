@@ -37,6 +37,33 @@ export default function FreeContentAdminPage() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [trDraft, setTrDraft] = useState<Record<string, { title: string; body: string; source: string }>>({});
   const trKey = (id: string, lang: string) => `${id}:${lang}`;
+  // تبويب اللغة المختار لكل مقال (افتراضياً العربية)
+  const [langTab, setLangTab] = useState<Record<string, 'ar' | 'en' | 'fr'>>({});
+  const tabOf = (id: string): 'ar' | 'en' | 'fr' => langTab[id] ?? 'ar';
+  const pickTab = (id: string, L: 'ar' | 'en' | 'fr') => setLangTab((m) => ({ ...m, [id]: L }));
+  const renderTabs = (r: Row) => {
+    const sel = tabOf(r.id);
+    const items = (['ar', 'en', 'fr'] as const).map((L) => {
+      if (L === 'ar') return { L, name: 'العربية', state: STATUS_AR[r.status] };
+      const t = r.translations[L];
+      return { L, name: L === 'en' ? 'English' : 'Français', state: TR_LABEL[t.status] };
+    });
+    return (
+      <div role="tablist" aria-label="اللغات" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
+        {items.map(({ L, name, state }) => {
+          const on = sel === L;
+          const audioOk = r.audio[L].status === 'approved';
+          return (
+            <button key={L} type="button" role="tab" aria-selected={on} onClick={() => pickTab(r.id, L)}
+              style={{ textAlign: 'start', background: on ? CORAL : '#fff', color: on ? '#fff' : PLUM, border: on ? 0 : '1px solid #D9C7B8', borderRadius: 10, padding: '6px 12px', cursor: 'pointer', fontSize: 12, lineHeight: 1.6 }}>
+              <b style={{ fontSize: 13 }}>{name}</b>
+              <span style={{ marginInlineStart: 6, opacity: on ? 0.95 : 0.8 }}>{state}{audioOk ? ' · الصوت معتمد' : ''}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
 
   const token = async () => { const { data } = await db.auth.getSession(); return data.session?.access_token || tok || ''; };
 
@@ -131,10 +158,11 @@ export default function FreeContentAdminPage() {
                     <div style={{ fontSize: 12, color: '#8A7A84', marginTop: 4 }}>المصدر: {r.source}</div>
                     {r.return_note && <div style={{ fontSize: 13, color: '#9A3B2C', marginTop: 6 }}>سبب الإرجاع: {r.return_note}</div>}
                     <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.9, textAlign: 'justify', maxHeight: 96, overflow: 'hidden' }}>{r.body}</p>
+                    {renderTabs(r)}
 
                     {r.status === 'published' && canWrite && (
                       <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                        {(['ar', 'en', 'fr'] as const).map((L) => {
+                        {(['ar', 'en', 'fr'] as const).filter((L) => L === tabOf(r.id)).map((L) => {
                           const a = r.audio[L];
                           const t = L === 'ar' ? null : r.translations[L];
                           const textOk = L === 'ar' || t?.status === 'approved';
@@ -158,15 +186,15 @@ export default function FreeContentAdminPage() {
                         })}
                       </div>
                     )}
-                    {r.status !== 'archived' && (
+                    {r.status !== 'archived' && tabOf(r.id) !== 'ar' && (
                       <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                        {(['en', 'fr'] as const).map((lang) => {
+                        {(['en', 'fr'] as const).filter((lang) => lang === tabOf(r.id)).map((lang) => {
                           const t = r.translations[lang];
                           const k = trKey(r.id, lang);
                           const d = trDraft[k] ?? { title: t.title || '', body: t.body || '', source: t.source || '' };
                           const canApprove = t.status === 'draft' && !t.mine && !r.mine;
                           return (
-                            <details key={lang} style={{ border: '1px dashed #E3D2C2', borderRadius: 10, padding: '8px 12px' }}>
+                            <details key={lang} open style={{ border: '1px dashed #E3D2C2', borderRadius: 10, padding: '8px 12px' }}>
                               <summary style={{ cursor: 'pointer', fontWeight: 800, color: PLUM, fontSize: 13 }}>
                                 الترجمة إلى {LANG_NAME[lang]} · <span style={{ color: t.status === 'approved' ? '#2E7D6B' : '#8A7A84' }}>{TR_LABEL[t.status]}</span>
                               </summary>
