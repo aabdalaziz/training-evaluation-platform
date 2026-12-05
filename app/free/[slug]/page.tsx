@@ -3,8 +3,14 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
+import FreeListen from '../../components/FreeListen';
 
-type Item = { slug: string; title: string; body: string[]; rights_label: string; source: string; published_at: string | null; served_lang: 'ar' | 'en' | 'fr'; available_langs: ('ar' | 'en' | 'fr')[] };
+type Item = { slug: string; title: string; body: string[]; rights_label: string; source: string; published_at: string | null; served_lang: 'ar' | 'en' | 'fr'; available_langs: ('ar' | 'en' | 'fr')[]; audio_langs: ('ar' | 'en' | 'fr')[]; disclosure: string };
+const UI: Record<string, { listen: string; card: string }> = {
+  ar: { listen: 'استماع إلى المقال', card: 'تحميل بطاقة المشاركة' },
+  en: { listen: 'Listen to the article', card: 'Download share card' },
+  fr: { listen: "Écouter l'article", card: 'Télécharger la carte' },
+};
 const LANG_LABEL: Record<string, string> = { ar: 'العربية', en: 'English', fr: 'Français' };
 const PAPER = '#FBF4EE', PLUM = '#3A1F36', CORAL = '#D4614A', INK = '#2A1626';
 
@@ -51,6 +57,12 @@ export default function FreeArticlePage() {
               </nav>
             )}
             <h1 style={{ margin: '14px 0 8px', fontSize: 28, lineHeight: 1.5, color: PLUM }}>{item.title}</h1>
+            <div style={{ display: 'grid', gap: 10, margin: '6px 0 14px' }}>
+              {item.audio_langs.includes(item.served_lang) && (
+                <FreeListen text={[item.title, ...item.body].join('\n')} lang={item.served_lang} heading={UI[item.served_lang].listen} disclosure={item.disclosure} />
+              )}
+              <a href={`/api/free?slug=${encodeURIComponent(item.slug)}&card=1&lang=${item.served_lang}`} download={`athar-${item.slug}-${item.served_lang}.svg`} style={{ justifySelf: 'start', color: CORAL, fontWeight: 800, fontSize: 14, textDecoration: 'none', border: `1px solid ${CORAL}`, borderRadius: 999, padding: '6px 14px' }}>{UI[item.served_lang].card}</a>
+            </div>
             <div style={{ fontSize: 12, color: '#8A7A84', marginBottom: 18 }}>
               {item.published_at ? new Date(item.published_at).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }) : ''} · {item.rights_label} · المصدر: {item.source}
             </div>

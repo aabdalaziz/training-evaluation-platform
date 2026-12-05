@@ -7,6 +7,8 @@
  * الكتابة والاعتماد عبر المسار نفسه، وكل انتقال يمرّ بـ transition() ثم يُحدَّث بشرط الحالة الحالية (لا سباق).
  */
 import { NextResponse } from 'next/server';
+import { buildCardSvg, quoteFrom } from '../../../lib/free/card';
+import { audioPublic, approveAudioTransition, AI_DISCLOSURE, AUDIO_LANGS, type AudioLang } from '../../../lib/free/audio';
 import { createClient } from '@supabase/supabase-js';
 import { randomBytes } from 'node:crypto';
 import { normEmail } from '../../../lib/portal/roles';
@@ -20,7 +22,7 @@ const bad = (error: string, status = 400, extra: Record<string, unknown> = {}) =
 const NO = { 'Cache-Control': 'private, no-store' };
 const STAFF = ['PLATFORM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'PROGRAM_MANAGER', 'QUALITY_ANALYST'];
 const WRITERS = ['PLATFORM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'PROGRAM_MANAGER'];
-const ACTIONS = ['create', 'update', 'submit', 'return', 'approve', 'archive', 'translate', 'approve_translation'] as const;
+const ACTIONS = ['create', 'update', 'submit', 'return', 'approve', 'archive', 'translate', 'approve_translation', 'approve_audio'] as const;
 type AnyAction = typeof ACTIONS[number];
 
 async function ctx(req: Request) {
@@ -41,7 +43,8 @@ async function ctx(req: Request) {
 
 const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at, '
   + 'title_en, body_en, source_en, tr_en_status, tr_en_translator_id, tr_en_reviewer_id, '
-  + 'title_fr, body_fr, source_fr, tr_fr_status, tr_fr_translator_id, tr_fr_reviewer_id';
+  + 'title_fr, body_fr, source_fr, tr_fr_status, tr_fr_translator_id, tr_fr_reviewer_id, '
+  + 'audio_ar_status, audio_ar_reviewer_id, audio_en_status, audio_en_reviewer_id, audio_fr_status, audio_fr_reviewer_id';
 const langOf = (u: URL): PublicLang => { const l = u.searchParams.get('lang') || 'ar'; return l === 'ar' || isTrLang(l) ? (l as PublicLang) : 'ar'; };
 
 export async function GET(req: Request) {
@@ -59,7 +62,15 @@ export async function GET(req: Request) {
     if (!isSlug(slug)) return bad('not_found', 404);
     const { data } = await c.db.from('free_content_items').select(COLS).eq('slug', slug).eq('status', 'published').maybeSingle();
     if (!data) return bad('not_found', 404);
-    return NextResponse.json({ ok: true, item: publicArticle(data as any, langOf(u)) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+    const r = data as any;
+    const lang = langOf(u);
+    if (u.searchParams.get('card') === '1') {
+      const svg = buildCardSvg({ title: publicArticle(r, lang).title, quote: quoteFrom(publicArticle(r, lang).body.join(' ')), url: `athar-portal.com/free/${r.slug}`, lang: (lang as 'ar' | 'en' | 'fr') });
+      return new NextResponse(svg, { headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600' } });
+    }
+    const item = publicArticle(r, lang);
+    const audio_langs = (['ar', 'en', 'fr'] as const).filter((L) => audioPublic({ status: r.status }, r[`audio_${L}_status`], L, L === 'ar' ? 'ar' : r[`tr_${L}_status`]));
+    return NextResponse.json({ ok: true, item: { ...item, audio_langs, disclosure: AI_DISCLOSURE[item.served_lang] } }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
   }
 
   if (u.searchParams.get('staff') === '1') {
@@ -72,6 +83,10 @@ export async function GET(req: Request) {
         en: { title: r.title_en, body: r.body_en, source: r.source_en, status: r.tr_en_status as TrStatus, mine: Boolean(c.userId && r.tr_en_translator_id === c.userId), reviewed_by_me: Boolean(c.userId && r.tr_en_reviewer_id === c.userId) },
         fr: { title: r.title_fr, body: r.body_fr, source: r.source_fr, status: r.tr_fr_status as TrStatus, mine: Boolean(c.userId && r.tr_fr_translator_id === c.userId), reviewed_by_me: Boolean(c.userId && r.tr_fr_reviewer_id === c.userId) },
       },
+      audio: (['ar', 'en', 'fr'] as const).reduce((acc: any, L) => {
+        acc[L] = { status: r[`audio_${L}_status`], approved_by_me: Boolean(c.userId && r[`audio_${L}_reviewer_id`] === c.userId) };
+        return acc;
+      }, {}),
       mine: Boolean(c.userId && r.author_id === c.userId),
       reviewed_by_me: Boolean(c.userId && r.reviewer_id === c.userId),
     }));
@@ -91,6 +106,29 @@ export async function POST(req: Request) {
   if (!ACTIONS.includes(action)) return bad('bad_action');
 
   // ── إنشاء مسودة ──
+  // ── اعتماد القراءة الصوتية: مراجع استمع إلى النص ──
+  if (action === 'approve_audio') {
+    const lang = String(b?.lang || '');
+    if (!AUDIO_LANGS.includes(lang as AudioLang)) return bad('bad_lang');
+    const id = String(b?.id || '');
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return bad('bad_id');
+    const L = lang as AudioLang;
+    const { data: row } = await c.db.from('free_content_items').select(COLS).eq('id', id).maybeSingle();
+    const cur = row as any;
+    if (!cur) return bad('not_found', 404);
+    const a = approveAudioTransition(
+      { status: cur.status, author_id: cur.author_id, translator_id: L === 'ar' ? null : cur[`tr_${L}_translator_id`] },
+      cur[`audio_${L}_status`], L, L === 'ar' ? 'ar' : cur[`tr_${L}_status`], c.userId, isWriter,
+    );
+    if (!a.ok) return bad(a.error, a.error === 'forbidden' ? 403 : 409);
+    const { data: upd, error } = await c.db.from('free_content_items').update({
+      [`audio_${L}_status`]: 'approved', [`audio_${L}_reviewer_id`]: c.userId, updated_at: new Date().toISOString(),
+    }).eq('id', id).eq('status', 'published').eq(`audio_${L}_status`, 'none').select('id').maybeSingle();
+    if (error) return bad(error.message.includes('audio_') ? 'audio_guard' : error.message, 500);
+    if (!upd) return bad('state_changed', 409);
+    return NextResponse.json({ ok: true, id, lang, audio_status: 'approved' }, { headers: NO });
+  }
+
   // ── ترجمة: حفظ مسودة لغة (en أو fr) ──
   if (action === 'translate' || action === 'approve_translation') {
     const lang = String(b?.lang || '');
@@ -109,6 +147,9 @@ export async function POST(req: Request) {
       const { data: upd, error } = await c.db.from('free_content_items').update({
         [f.title]: v.value.title, [f.body]: v.value.body, [f.source]: v.value.source,
         [f.status]: 'draft', [f.translator]: c.userId, [f.reviewer]: null, updated_at: new Date().toISOString(),
+        // الصوت يصف النص السابق: يُسحب مع تغيير الترجمة، ويُعاد رفعه واعتماده.
+        // القراءة الصوتية تصف النص السابق: تُسحب مع إعادة المسودة، ويُعاد اعتمادها.
+        ...(lang === 'en' || lang === 'fr' ? { [`audio_${lang}_status`]: 'none', [`audio_${lang}_reviewer_id`]: null } : {}),
       }).eq('id', id).eq('status', cur.status).select('id').maybeSingle();
       if (error) return bad(error.message, 500);
       if (!upd) return bad('state_changed', 409);

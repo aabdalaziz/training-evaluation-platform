@@ -1,13 +1,14 @@
 'use client';
 // P86-ب — لوحة «المساحة الحرة» للطاقم: كتابة مقال الأسبوع، إرساله، مراجعته من شخص آخر، ونشره أو إرجاعه بسبب.
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import FreeListen from '../../components/FreeListen';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../../../lib/supabase/client';
 import PortalAdminTabs from '../../components/PortalAdminTabs';
 import { RIGHTS, RIGHTS_AR, STATUS_AR, TITLE_MAX, BODY_MAX, SOURCE_MAX, RETURN_MIN, type Rights, type FreeStatus } from '../../../lib/free/content';
 
 type TrInfo = { title: string | null; body: string | null; source: string | null; status: 'none' | 'draft' | 'approved'; mine: boolean; reviewed_by_me: boolean };
-type Row = { id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean; translations: { en: TrInfo; fr: TrInfo } };
+type Row = { id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean; translations: { en: TrInfo; fr: TrInfo }; audio: Record<'ar' | 'en' | 'fr', { status: 'none' | 'approved'; approved_by_me: boolean }> };
 const TR_LABEL: Record<TrInfo['status'], string> = { none: 'لا توجد ترجمة', draft: 'مسودة بانتظار مراجعة مستقلة', approved: 'معتمدة للعرض' };
 const LANG_NAME: Record<'en' | 'fr', string> = { en: 'الإنجليزية', fr: 'الفرنسية' };
 const CORAL = '#D4614A', PLUM = '#3A1F36';
@@ -17,8 +18,8 @@ const btn = (primary = false): CSSProperties => ({ background: primary ? CORAL :
 const ERR: Record<string, string> = {
   forbidden: 'ليس لديك صلاحية لهذا الإجراء.', not_draft: 'المقال ليس مسودة.', not_in_review: 'المقال ليس بانتظار المراجعة.',
   self_approval: 'لا يعتمد الكاتب مقاله. يحتاج مراجعاً آخر.', translator_self_approval: 'من ترجم النص لا يعتمد ترجمته.', not_tr_draft: 'الترجمة ليست مسودة بانتظار الاعتماد.', no_translator: 'لا توجد ترجمة لتعتمد.', archived: 'المقال مؤرشف.', bad_lang: 'لغة غير مدعومة.', translation_guard: 'رُفض اعتماد الترجمة: يجب أن يكون المراجع غير المُترجم وغير الكاتب.', rights_missing: 'حدّد حالة الحقوق أولاً.', source_missing: 'أضف المصدر أولاً.',
-  return_note_required: `اكتب سبب الإرجاع (${RETURN_MIN} أحرف على الأقل).`, not_published: 'لا يُؤرشف إلا المنشور.', state_changed: 'تغيّرت حالة المقال منذ فتحت الصفحة. حدّث الصفحة.',
-  publish_guard: 'رُفض النشر: يلزم مراجع غير الكاتب.', sign_in: 'سجّل الدخول أولاً.',
+  return_note_required: `اكتب سبب الإرجاع (${RETURN_MIN} أحرف على الأقل).`, not_published: 'هذا الإجراء يتطلب مقالاً منشوراً.', state_changed: 'تغيّرت حالة المقال منذ فتحت الصفحة. حدّث الصفحة.',
+  publish_guard: 'رُفض النشر: يلزم مراجع غير الكاتب.', text_not_approved: 'يلزم اعتماد الترجمة أولاً.', already_approved: 'القراءة معتمدة بالفعل.', author_self_approval: 'الكاتب لا يعتمد قراءته. يعتمدها مراجع آخر.', audio_guard: 'رُفض الاعتماد: يلزم مراجع.', sign_in: 'سجّل الدخول أولاً.',
 };
 
 export default function FreeContentAdminPage() {
@@ -131,6 +132,32 @@ export default function FreeContentAdminPage() {
                     {r.return_note && <div style={{ fontSize: 13, color: '#9A3B2C', marginTop: 6 }}>سبب الإرجاع: {r.return_note}</div>}
                     <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.9, textAlign: 'justify', maxHeight: 96, overflow: 'hidden' }}>{r.body}</p>
 
+                    {r.status === 'published' && canWrite && (
+                      <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+                        {(['ar', 'en', 'fr'] as const).map((L) => {
+                          const a = r.audio[L];
+                          const t = L === 'ar' ? null : r.translations[L];
+                          const textOk = L === 'ar' || t?.status === 'approved';
+                          const text = L === 'ar' ? [r.title, r.body].join('\n') : [t?.title ?? '', t?.body ?? ''].join('\n');
+                          return (
+                            <div key={L} style={{ border: '1px dashed #E3D2C2', borderRadius: 10, padding: '8px 12px', fontSize: 13, display: 'grid', gap: 6 }}>
+                              <div>
+                                <b style={{ color: PLUM }}>القراءة الصوتية ({L === 'ar' ? 'العربية' : LANG_NAME[L]})</b>
+                                <span style={{ marginInlineStart: 8, color: a.status === 'approved' ? '#2E7D6B' : '#8A7A84' }}>
+                                  {a.status === 'approved' ? 'معتمدة للعرض' : 'غير معتمدة، ولا تظهر للعامة'}
+                                </span>
+                              </div>
+                              {textOk && <FreeListen text={text} lang={L} heading="استمع قبل الاعتماد" disclosure="قراءة بصوت المتصفح. الاعتماد يعني أنك استمعت إليها." showUnsupported />}
+                              {!textOk && <div style={{ color: '#8A7A84' }}>تُعتمد القراءة بعد اعتماد ترجمة {LANG_NAME[L as 'en' | 'fr']}.</div>}
+                              {textOk && a.status === 'none' && (
+                                <div><button type="button" disabled={busy} onClick={() => void call({ action: 'approve_audio', id: r.id, lang: L }, 'اعتُمدت القراءة الصوتية للعرض.')} style={btn(true)}>اعتماد بعد الاستماع</button></div>
+                              )}
+                              {textOk && a.status === 'none' && <div style={{ color: '#8A7A84' }}>يعتمدها مراجع غير الكاتب وغير المترجم.</div>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                     {r.status !== 'archived' && (
                       <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
                         {(['en', 'fr'] as const).map((lang) => {
