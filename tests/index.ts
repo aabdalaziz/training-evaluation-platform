@@ -164,3 +164,4 @@ import './p95-verify-i18n.test'; /* P95 */
 import './p100-preflight.test'; /* P100-A5 */
 
 import './voices.test';
+import './p86a.test'; /* P86-أ */
