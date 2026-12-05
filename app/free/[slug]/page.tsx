@@ -20,6 +20,8 @@ export default function FreeArticlePage() {
   const [item, setItem] = useState<Item | null | 'missing' | 'lesson'>(null);
   /* P86-د: الدرس له شكل مختلف (هدف وخطوة عملية)؛ يُعرض في مسار منفصل */
   const [lesson, setLesson] = useState<any>(null);
+  /* P86-هـ: ملخص الكتاب له شكل خاص (مؤلف وأفكار وخلاصة) */
+  const [book, setBook] = useState<any>(null);
   const [lang, setLang] = useState<'ar' | 'en' | 'fr'>('ar');
   useEffect(() => {
     const l = new URLSearchParams(window.location.search).get('lang');
@@ -34,6 +36,7 @@ export default function FreeArticlePage() {
         const j = await r.json().catch(() => null);
         if (!alive) return;
         if (r.ok && j?.ok && j.item?.kind === 'lesson') { setLesson(j.item); setItem('lesson'); return; }
+        if (r.ok && j?.ok && j.item?.kind === 'book') { setBook(j.item); setItem('book'); return; }
         setItem(r.ok && j?.ok ? j.item : 'missing');
       })
       .catch(() => alive && setItem('missing'));
@@ -52,6 +55,34 @@ export default function FreeArticlePage() {
           <div style={{ background: '#fff', border: '1px solid #EADBCB', borderRadius: 14, padding: '18px 16px', marginTop: 16 }}>
             هذا المقال غير متاح.
           </div>
+        )}
+
+        {item === 'book' && book && (
+          <>
+            <p style={{ margin: '14px 0 0', fontSize: 13, fontWeight: 800, color: CORAL }}>ملخص كتاب · نحو {book.minutes} دقيقة</p>
+            <h1 style={{ margin: '10px 0 6px', fontSize: 28, lineHeight: 1.5, color: PLUM }}>{book.title}</h1>
+            <div style={{ fontSize: 14, color: '#5C4858', marginBottom: 14 }}>
+              {book.author}{book.publisher ? ` · ${book.publisher}` : ''}{book.year ? ` · ${book.year}` : ''}
+            </div>
+            <div style={{ fontSize: 12, color: '#8A7A84', marginBottom: 14 }}>
+              {book.published_at ? new Date(book.published_at).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }) : ''} · {book.rights === 'ours' ? 'محتوانا' : (book.source || '')}
+            </div>
+            <div style={{ background: '#fff', border: '1px solid #EADBCB', borderRadius: 14, padding: '20px 20px' }}>
+              <h2 style={{ margin: '0 0 8px', fontSize: 17, color: PLUM }}>لماذا يستحق القراءة</h2>
+              <p style={{ margin: 0, fontSize: 17, lineHeight: 2, textAlign: 'justify', direction: 'rtl' }}>{book.why}</p>
+              <h2 style={{ margin: '20px 0 8px', fontSize: 17, color: PLUM }}>الأفكار الرئيسية</h2>
+              <ol style={{ margin: 0, paddingInlineStart: 22 }}>
+                {book.points.map((p: string, i: number) => (
+                  <li key={i} style={{ margin: i === 0 ? 0 : '12px 0 0', fontSize: 16, lineHeight: 1.9, textAlign: 'justify' }}>{p}</li>
+                ))}
+              </ol>
+            </div>
+            <div style={{ marginTop: 16, background: '#FFF6EC', border: '1px solid #EADBCB', borderRadius: 14, padding: '16px 18px' }}>
+              <div style={{ fontWeight: 800, color: PLUM, marginBottom: 6 }}>خلاصة للتطبيق</div>
+              <p style={{ margin: 0, fontSize: 16, lineHeight: 1.9, textAlign: 'justify', direction: 'rtl' }}>{book.takeaway}</p>
+            </div>
+            <div style={{ marginTop: 12, fontSize: 14, color: '#5C4858' }}><b>لمن يُوصى به:</b> {book.for_whom}</div>
+          </>
         )}
 
         {item === 'lesson' && lesson && (
