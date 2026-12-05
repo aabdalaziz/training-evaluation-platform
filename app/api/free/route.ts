@@ -17,6 +17,7 @@ import {
   isTrLang, trFields, type Action, type FreeStatus, type TrLang, type PublicLang, type TrStatus,
 } from '../../../lib/free/content';
 import { validateLesson, publicLesson } from '../../../lib/free/lesson';
+import { validateBook, publicBook } from '../../../lib/free/book';
 
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic'; export const maxDuration = 15;
 const bad = (error: string, status = 400, extra: Record<string, unknown> = {}) => NextResponse.json({ ok: false, error, ...extra }, { status });
@@ -42,7 +43,7 @@ async function ctx(req: Request) {
   return { db, userId: null as string | null, email: '', role: '' };
 }
 
-const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, goal_ar, practice_ar, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at, '
+const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, goal_ar, practice_ar, book_data, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at, '
   + 'title_en, body_en, source_en, tr_en_status, tr_en_translator_id, tr_en_reviewer_id, '
   + 'title_fr, body_fr, source_fr, tr_fr_status, tr_fr_translator_id, tr_fr_reviewer_id, '
   + 'audio_ar_status, audio_ar_reviewer_id, audio_en_status, audio_en_reviewer_id, audio_fr_status, audio_fr_reviewer_id';
@@ -53,12 +54,17 @@ export async function GET(req: Request) {
   const c = await ctx(req); if ('error' in c) return c.error;
 
   if (u.searchParams.get('list') === '1') {
-    const wantLessons = u.searchParams.get('kind') === 'lesson';
-    const { data } = await c.db.from('free_content_items').select(COLS).eq('kind', wantLessons ? 'lesson' : 'article').eq('status', 'published').order('published_at', { ascending: false }).limit(50);
+    const wantKind = u.searchParams.get('kind');
+    const listKind = wantKind === 'lesson' || wantKind === 'book' ? wantKind : 'article';
+    const { data } = await c.db.from('free_content_items').select(COLS).eq('kind', listKind).eq('status', 'published').order('published_at', { ascending: false }).limit(50);
     const LIST_CACHE = { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } };
-    if (wantLessons) {
+    if (listKind === 'lesson') {
       const items = ((data || []) as any[]).map((r) => publicLesson(r)).filter(Boolean);
       return NextResponse.json({ ok: true, kind: 'lesson', items }, LIST_CACHE);
+    }
+    if (listKind === 'book') {
+      const items = ((data || []) as any[]).map((r) => publicBook(r)).filter(Boolean);
+      return NextResponse.json({ ok: true, kind: 'book', items }, LIST_CACHE);
     }
     const lang = langOf(u);
     return NextResponse.json({ ok: true, items: ((data || []) as any[]).map((r) => publicArticle(r, lang)) }, LIST_CACHE);
@@ -76,6 +82,12 @@ export async function GET(req: Request) {
       const lesson = publicLesson(r);
       if (!lesson) return bad('not_found', 404);
       return NextResponse.json({ ok: true, item: { ...lesson, kind: 'lesson' } }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+    }
+    if (r.kind === 'book') {
+      if (u.searchParams.get('card') === '1') return bad('not_found', 404);
+      const book = publicBook(r);
+      if (!book) return bad('not_found', 404);
+      return NextResponse.json({ ok: true, item: { ...book, kind: 'book' } }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
     }
     const lang = langOf(u);
     if (u.searchParams.get('card') === '1') {
@@ -185,6 +197,17 @@ export async function POST(req: Request) {
   if (action === 'create') {
     const t = transition(null, 'create', c.userId, isWriter);
     if (!t.ok) return bad(t.error, 403);
+    if (String(b?.kind || 'article') === 'book') {
+      const bv = validateBook(b);
+      if (!bv.ok) return bad('invalid', 422, { errors: bv.errors });
+      const bslug = makeSlug('book', new Date(), randomBytes(3).toString('base64url'));
+      const { data: bd, error: be } = await c.db.from('free_content_items').insert({
+        kind: 'book', slug: bslug, title_ar: bv.value.title, book_data: bv.value.data, body_ar: bv.value.body,
+        rights: bv.value.rights, source_ar: bv.value.source, status: 'draft', author_id: c.userId,
+      }).select('id, slug').single();
+      if (be) return bad(be.message, 500);
+      return NextResponse.json({ ok: true, id: (bd as any).id, slug: (bd as any).slug, status: 'draft', kind: 'book' }, { headers: NO });
+    }
     if (String(b?.kind || 'article') === 'lesson') {
       const lv = validateLesson(b);
       if (!lv.ok) return bad('invalid', 422, { errors: lv.errors });
@@ -223,6 +246,11 @@ export async function POST(req: Request) {
       const lv = validateLesson({ title: b?.title ?? cur.title_ar, goal: b?.goal ?? cur.goal_ar, body: b?.body ?? cur.body_ar, practice: b?.practice ?? cur.practice_ar, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
       if (!lv.ok) return bad('invalid', 422, { errors: lv.errors });
       Object.assign(patch, { title_ar: lv.value.title, goal_ar: lv.value.goal, body_ar: lv.value.body, practice_ar: lv.value.practice, rights: lv.value.rights, source_ar: lv.value.source });
+    } else if (cur.kind === 'book') {
+      const d = (cur.book_data || {}) as any;
+      const bv = validateBook({ title: b?.title ?? cur.title_ar, author: b?.author ?? d.author, publisher: b?.publisher ?? d.publisher, year: b?.year ?? d.year, why: b?.why ?? d.why, points: b?.points ?? d.points, takeaway: b?.takeaway ?? d.takeaway, for_whom: b?.for_whom ?? d.for_whom, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
+      if (!bv.ok) return bad('invalid', 422, { errors: bv.errors });
+      Object.assign(patch, { title_ar: bv.value.title, book_data: bv.value.data, body_ar: bv.value.body, rights: bv.value.rights, source_ar: bv.value.source });
     } else {
       const v = validateArticle({ title: b?.title ?? cur.title_ar, body: b?.body ?? cur.body_ar, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
       if (!v.ok) return bad('invalid', 422, { errors: v.errors });
