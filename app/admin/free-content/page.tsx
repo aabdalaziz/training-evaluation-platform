@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '../../../lib/supabase/client';
 import PortalAdminTabs from '../../components/PortalAdminTabs';
 import { RIGHTS, RIGHTS_AR, STATUS_AR, TITLE_MAX, BODY_MAX, SOURCE_MAX, RETURN_MIN, type Rights, type FreeStatus } from '../../../lib/free/content';
+import { wordCount, LESSON_TITLE_MAX, LESSON_GOAL_MAX, LESSON_WORDS_MIN, LESSON_WORDS_MAX, LESSON_PRACTICE_MAX, LESSON_SOURCE_MAX } from '../../../lib/free/lesson';
 
 type TrInfo = { title: string | null; body: string | null; source: string | null; status: 'none' | 'draft' | 'approved'; mine: boolean; reviewed_by_me: boolean };
-type Row = { id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean; translations: { en: TrInfo; fr: TrInfo }; audio: Record<'ar' | 'en' | 'fr', { status: 'none' | 'approved'; approved_by_me: boolean }> };
+type Row = { kind?: 'article' | 'lesson'; goal?: string | null; practice?: string | null; id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean; translations: { en: TrInfo; fr: TrInfo }; audio: Record<'ar' | 'en' | 'fr', { status: 'none' | 'approved'; approved_by_me: boolean }> };
 const TR_LABEL: Record<TrInfo['status'], string> = { none: 'لا توجد ترجمة', draft: 'مسودة بانتظار مراجعة مستقلة', approved: 'معتمدة للعرض' };
 const LANG_NAME: Record<'en' | 'fr', string> = { en: 'الإنجليزية', fr: 'الفرنسية' };
 const CORAL = '#D4614A', PLUM = '#3A1F36';
@@ -35,6 +36,13 @@ export default function FreeContentAdminPage() {
   const [rights, setRights] = useState<Rights>('ours');
   const [source, setSource] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
+  /* P86-د: نموذج الدرس (منفصل عن المقال) */
+  const [lTitle, setLTitle] = useState('');
+  const [lGoal, setLGoal] = useState('');
+  const [lBody, setLBody] = useState('');
+  const [lPractice, setLPractice] = useState('');
+  const [lRights, setLRights] = useState<Rights>('ours');
+  const [lSource, setLSource] = useState('');
   const [trDraft, setTrDraft] = useState<Record<string, { title: string; body: string; source: string }>>({});
   const trKey = (id: string, lang: string) => `${id}:${lang}`;
   // تبويب اللغة المختار لكل مقال (افتراضياً العربية)
@@ -98,6 +106,11 @@ export default function FreeContentAdminPage() {
     if (ok) { setTitle(''); setBody(''); setSource(''); }
   }
 
+  async function createLesson() {
+    const ok = await call({ action: 'create', kind: 'lesson', title: lTitle, goal: lGoal, body: lBody, practice: lPractice, rights: lRights, source: lSource }, 'حُفظ الدرس مسودةً. أرسله للمراجعة من القائمة أدناه.');
+    if (ok) { setLTitle(''); setLGoal(''); setLBody(''); setLPractice(''); setLSource(''); }
+  }
+
   const sections: { s: FreeStatus; label: string }[] = [
     { s: 'review', label: 'بانتظار المراجعة' }, { s: 'draft', label: 'المسودات' }, { s: 'published', label: 'المنشورة' }, { s: 'archived', label: 'المؤرشفة' },
   ];
@@ -140,6 +153,40 @@ export default function FreeContentAdminPage() {
           </section>
         )}
 
+        {canWrite && (
+          <section style={card} aria-label="درس جديد">
+            <h2 style={{ margin: '0 0 6px', fontSize: 16, color: PLUM }}>درس جديد — ركن درس 2 دقيقة</h2>
+            <p style={{ margin: '0 0 10px', fontSize: 13, color: '#6B5A66', lineHeight: 1.8 }}>
+              درس واحد أسبوعياً، يكتبه مدرّب ويعتمده شخص غير كاتبه. النص بين {LESSON_WORDS_MIN} و{LESSON_WORDS_MAX} كلمة، وفقراته مفصولة بسطر فارغ.
+            </p>
+            <div style={{ display: 'grid', gap: 10 }}>
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>العنوان ({LESSON_TITLE_MAX} حرفاً كحد أقصى)
+                <input value={lTitle} maxLength={LESSON_TITLE_MAX} onChange={(e) => setLTitle(e.target.value)} style={input} />
+              </label>
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>الهدف (جملة واحدة، {LESSON_GOAL_MAX} حرفاً كحد أقصى)
+                <input value={lGoal} maxLength={LESSON_GOAL_MAX} onChange={(e) => setLGoal(e.target.value)} style={input} />
+              </label>
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>النص (<span dir="ltr">{wordCount(lBody)}</span> كلمة)
+                <textarea value={lBody} rows={8} onChange={(e) => setLBody(e.target.value)} style={{ ...input, lineHeight: 1.9 }} />
+              </label>
+              <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>الخطوة العملية (جملة واحدة، {LESSON_PRACTICE_MAX} حرفاً كحد أقصى)
+                <input value={lPractice} maxLength={LESSON_PRACTICE_MAX} onChange={(e) => setLPractice(e.target.value)} style={input} />
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>حالة الحقوق
+                  <select value={lRights} onChange={(e) => setLRights(e.target.value as Rights)} style={input}>
+                    {RIGHTS.map((x) => <option key={x} value={x}>{RIGHTS_AR[x]}</option>)}
+                  </select>
+                </label>
+                <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>المصدر (إلزامي إن لم تكن الحقوق «محتوانا»، {LESSON_SOURCE_MAX} حرفاً كحد أقصى)
+                  <input value={lSource} maxLength={LESSON_SOURCE_MAX} onChange={(e) => setLSource(e.target.value)} style={input} />
+                </label>
+              </div>
+              <div><button type="button" disabled={busy} onClick={() => void createLesson()} style={btn(true)}>حفظ الدرس كمسودة</button></div>
+            </div>
+          </section>
+        )}
+
         {rows === null && <p style={{ color: PLUM }}>…</p>}
 
         {rows && sections.map(({ s, label }) => {
@@ -152,15 +199,17 @@ export default function FreeContentAdminPage() {
                 {list.map((r) => (
                   <li key={r.id} style={{ border: '1px solid #F0E4D8', borderRadius: 12, padding: '12px 14px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                      <b style={{ color: PLUM }}>{r.title}</b>
+                      <b style={{ color: PLUM }}>{r.kind === 'lesson' && <span style={{ fontSize: 12, color: CORAL, marginInlineEnd: 6 }}>درس 2 دقيقة ·</span>}{r.title}</b>
                       <span style={{ fontSize: 12, color: '#8A7A84' }}>{STATUS_AR[r.status]} · {RIGHTS_AR[r.rights]} · {r.mine ? 'كتبتَه أنت' : 'كاتب آخر'}</span>
                     </div>
                     <div style={{ fontSize: 12, color: '#8A7A84', marginTop: 4 }}>المصدر: {r.source}</div>
                     {r.return_note && <div style={{ fontSize: 13, color: '#9A3B2C', marginTop: 6 }}>سبب الإرجاع: {r.return_note}</div>}
+                    {r.kind === 'lesson' && r.goal && <p style={{ margin: '6px 0 0', fontSize: 13, color: PLUM }}><b>الهدف:</b> {r.goal}</p>}
                     <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.9, textAlign: 'justify', maxHeight: 96, overflow: 'hidden' }}>{r.body}</p>
-                    {renderTabs(r)}
+                    {r.kind === 'lesson' && r.practice && <p style={{ margin: '6px 0 0', fontSize: 13, color: PLUM }}><b>الخطوة العملية:</b> {r.practice}</p>}
+                    {r.kind !== 'lesson' && renderTabs(r)}
 
-                    {r.status === 'published' && canWrite && (
+                    {r.kind !== 'lesson' && r.status === 'published' && canWrite && (
                       <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
                         {(['ar', 'en', 'fr'] as const).filter((L) => L === tabOf(r.id)).map((L) => {
                           const a = r.audio[L];
@@ -186,7 +235,7 @@ export default function FreeContentAdminPage() {
                         })}
                       </div>
                     )}
-                    {r.status !== 'archived' && tabOf(r.id) !== 'ar' && (
+                    {r.kind !== 'lesson' && r.status !== 'archived' && tabOf(r.id) !== 'ar' && (
                       <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
                         {(['en', 'fr'] as const).filter((lang) => lang === tabOf(r.id)).map((lang) => {
                           const t = r.translations[lang];
