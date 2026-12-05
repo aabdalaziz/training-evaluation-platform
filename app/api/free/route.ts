@@ -16,6 +16,7 @@ import {
   transition, validateArticle, publicArticle, makeSlug, isSlug, validateTranslation, translateTransition, approveTranslationTransition,
   isTrLang, trFields, type Action, type FreeStatus, type TrLang, type PublicLang, type TrStatus,
 } from '../../../lib/free/content';
+import { validateLesson, publicLesson } from '../../../lib/free/lesson';
 
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic'; export const maxDuration = 15;
 const bad = (error: string, status = 400, extra: Record<string, unknown> = {}) => NextResponse.json({ ok: false, error, ...extra }, { status });
@@ -41,7 +42,7 @@ async function ctx(req: Request) {
   return { db, userId: null as string | null, email: '', role: '' };
 }
 
-const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at, '
+const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, goal_ar, practice_ar, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at, '
   + 'title_en, body_en, source_en, tr_en_status, tr_en_translator_id, tr_en_reviewer_id, '
   + 'title_fr, body_fr, source_fr, tr_fr_status, tr_fr_translator_id, tr_fr_reviewer_id, '
   + 'audio_ar_status, audio_ar_reviewer_id, audio_en_status, audio_en_reviewer_id, audio_fr_status, audio_fr_reviewer_id';
@@ -52,9 +53,15 @@ export async function GET(req: Request) {
   const c = await ctx(req); if ('error' in c) return c.error;
 
   if (u.searchParams.get('list') === '1') {
-    const { data } = await c.db.from('free_content_items').select(COLS).eq('status', 'published').order('published_at', { ascending: false }).limit(50);
+    const wantLessons = u.searchParams.get('kind') === 'lesson';
+    const { data } = await c.db.from('free_content_items').select(COLS).eq('kind', wantLessons ? 'lesson' : 'article').eq('status', 'published').order('published_at', { ascending: false }).limit(50);
+    const LIST_CACHE = { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } };
+    if (wantLessons) {
+      const items = ((data || []) as any[]).map((r) => publicLesson(r)).filter(Boolean);
+      return NextResponse.json({ ok: true, kind: 'lesson', items }, LIST_CACHE);
+    }
     const lang = langOf(u);
-    return NextResponse.json({ ok: true, items: ((data || []) as any[]).map((r) => publicArticle(r, lang)) }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+    return NextResponse.json({ ok: true, items: ((data || []) as any[]).map((r) => publicArticle(r, lang)) }, LIST_CACHE);
   }
 
   const slug = String(u.searchParams.get('slug') || '');
@@ -63,6 +70,13 @@ export async function GET(req: Request) {
     const { data } = await c.db.from('free_content_items').select(COLS).eq('slug', slug).eq('status', 'published').maybeSingle();
     if (!data) return bad('not_found', 404);
     const r = data as any;
+    if (r.kind === 'lesson') {
+      /* P86-د: الدرس له عرض مستقل؛ لا بطاقة مشاركة في v1 */
+      if (u.searchParams.get('card') === '1') return bad('not_found', 404);
+      const lesson = publicLesson(r);
+      if (!lesson) return bad('not_found', 404);
+      return NextResponse.json({ ok: true, item: { ...lesson, kind: 'lesson' } }, { headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600' } });
+    }
     const lang = langOf(u);
     if (u.searchParams.get('card') === '1') {
       const svg = buildCardSvg({ title: publicArticle(r, lang).title, quote: quoteFrom(publicArticle(r, lang).body.join(' ')), url: `athar-portal.com/free/${r.slug}`, lang: (lang as 'ar' | 'en' | 'fr') });
@@ -170,6 +184,17 @@ export async function POST(req: Request) {
   if (action === 'create') {
     const t = transition(null, 'create', c.userId, isWriter);
     if (!t.ok) return bad(t.error, 403);
+    if (String(b?.kind || 'article') === 'lesson') {
+      const lv = validateLesson(b);
+      if (!lv.ok) return bad('invalid', 422, { errors: lv.errors });
+      const lslug = makeSlug('lesson', new Date(), randomBytes(3).toString('base64url'));
+      const { data: ld, error: le } = await c.db.from('free_content_items').insert({
+        kind: 'lesson', slug: lslug, title_ar: lv.value.title, goal_ar: lv.value.goal, body_ar: lv.value.body, practice_ar: lv.value.practice,
+        rights: lv.value.rights, source_ar: lv.value.source, status: 'draft', author_id: c.userId,
+      }).select('id, slug').single();
+      if (le) return bad(le.message, 500);
+      return NextResponse.json({ ok: true, id: (ld as any).id, slug: (ld as any).slug, status: 'draft', kind: 'lesson' }, { headers: NO });
+    }
     const v = validateArticle(b);
     if (!v.ok) return bad('invalid', 422, { errors: v.errors });
     const slug = makeSlug('article', new Date(), randomBytes(3).toString('base64url'));
@@ -186,16 +211,22 @@ export async function POST(req: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return bad('bad_id');
   const { data: row } = await c.db.from('free_content_items').select(COLS).eq('id', id).maybeSingle();
   const cur = row as any;
-  const article = cur ? { author_id: cur.author_id, status: cur.status as FreeStatus, rights: cur.rights, source_ar: cur.source_ar } : null;
+  const article = cur ? { author_id: cur.author_id, status: cur.status as FreeStatus, rights: cur.rights, source_ar: cur.source_ar, kind: cur.kind } : null;
   const t = transition(article, action as Action, c.userId, isWriter, b?.note);
   if (!t.ok) return bad(t.error, t.error === 'not_found' ? 404 : 409);
 
   const now = new Date().toISOString();
   const patch: Record<string, unknown> = { status: t.to, updated_at: now };
   if (action === 'update') {
-    const v = validateArticle({ title: b?.title ?? cur.title_ar, body: b?.body ?? cur.body_ar, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
-    if (!v.ok) return bad('invalid', 422, { errors: v.errors });
-    Object.assign(patch, { title_ar: v.value.title, body_ar: v.value.body, rights: v.value.rights, source_ar: v.value.source });
+    if (cur.kind === 'lesson') {
+      const lv = validateLesson({ title: b?.title ?? cur.title_ar, goal: b?.goal ?? cur.goal_ar, body: b?.body ?? cur.body_ar, practice: b?.practice ?? cur.practice_ar, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
+      if (!lv.ok) return bad('invalid', 422, { errors: lv.errors });
+      Object.assign(patch, { title_ar: lv.value.title, goal_ar: lv.value.goal, body_ar: lv.value.body, practice_ar: lv.value.practice, rights: lv.value.rights, source_ar: lv.value.source });
+    } else {
+      const v = validateArticle({ title: b?.title ?? cur.title_ar, body: b?.body ?? cur.body_ar, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
+      if (!v.ok) return bad('invalid', 422, { errors: v.errors });
+      Object.assign(patch, { title_ar: v.value.title, body_ar: v.value.body, rights: v.value.rights, source_ar: v.value.source });
+    }
   }
   if (action === 'approve') { patch.reviewer_id = c.userId; patch.published_at = now; patch.return_note = null; }
   if (action === 'return') patch.return_note = String(b?.note || '').trim().slice(0, 300);
