@@ -97,6 +97,25 @@ export async function GET(req: Request) {
   return bad('طلب غير معروف');
 }
 
+/** من يحق له الكتابة: من سجّل على أَثَر وأخذ خدمة، أي:
+ *  - متدرّب بتسجيل معتمد في برنامج، أو
+ *  - جهة/شركة لها طلب خدمة أو استشارة مقبول أو قيد التنفيذ أو مكتمل، أو
+ *  - مدرّب بدور فعّال. */
+async function canWrite(db: any, uid: string): Promise<boolean> {
+  const { data: en } = await db.from('portal_enrollments').select('id').eq('user_id', uid).eq('status', 'approved').limit(1);
+  if (en && en.length) return true;
+  const { data: sv } = await db.from('portal_consulting_requests').select('id').eq('user_id', uid)
+    .in('status', ['accepted', 'in_progress', 'completed', 'closed']).limit(1);
+  if (sv && sv.length) return true;
+  const nowIso = new Date().toISOString();
+  const { data: gr } = await db.from('portal_role_grants').select('id').eq('user_id', uid).eq('role_code', 'TRAINER')
+    .is('revoked_at', null).or(`expires_at.is.null,expires_at.gt.${nowIso}`).limit(1);
+  if (gr && gr.length) return true;
+  const { data: prof } = await db.from('profiles').select('role').eq('id', uid).maybeSingle();
+  if (prof && String(prof.role || '').toUpperCase() === 'TRAINER') return true;
+  return false;
+}
+
 export async function POST(req: Request) {
   const db = svc();
   if (!db) return bad('إعدادات الخادم غير مكتملة', 500);
@@ -131,6 +150,7 @@ export async function POST(req: Request) {
   }
 
   // ---- إرسال رأي جديد
+  if (!(await canWrite(db, me.id))) return bad('هذه المساحة لمن سجّل على أَثَر وأخذ خدمة، من متدرّبين ومدرّبين وجهات.', 403);
   const v = validateVoice(payload);
   if (!v.ok) return bad(v.error);
 

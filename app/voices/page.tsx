@@ -25,8 +25,8 @@ function Inner() {
   return (
     <main className="pt-main">
       <section className="pt-pagehead"><div className="pt-wrap">
-        <div className="pt-crumbs"><Link href="/">{ar ? 'الرئيسة' : 'Home'}</Link> / <span>{ar ? 'أصوات عن أَثَر' : 'Voices about Athar'}</span></div>
-        <h1>{ar ? 'أصوات عن أَثَر' : 'Voices about Athar'}</h1>
+        <div className="pt-crumbs"><Link href="/">{ar ? 'الرئيسة' : 'Home'}</Link> / <span>{ar ? 'تجربتي مع أثر' : 'My experience with Athar'}</span></div>
+        <h1>{ar ? 'تجربتي مع أثر' : 'My experience with Athar'}</h1>
         <p>{ar ? 'ما يقوله من جرّبوا أَثَر، كما كتبوه، بعد مراجعة بشرية وموافقة كاتبه.' : 'What people who tried Athar say, as they wrote it, after human review and the author’s consent.'}</p>
         <p><Link className="pt-btn" href="/voices/write">{ar ? 'اكتب رأيك' : 'Share your view'}</Link></p>
       </div></section>
