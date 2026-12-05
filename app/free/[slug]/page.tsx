@@ -17,7 +17,9 @@ const PAPER = '#FBF4EE', PLUM = '#3A1F36', CORAL = '#D4614A', INK = '#2A1626';
 export default function FreeArticlePage() {
   const params = useParams<{ slug: string }>();
   const slug = String(params?.slug || '');
-  const [item, setItem] = useState<Item | null | 'missing'>(null);
+  const [item, setItem] = useState<Item | null | 'missing' | 'lesson'>(null);
+  /* P86-د: الدرس له شكل مختلف (هدف وخطوة عملية)؛ يُعرض في مسار منفصل */
+  const [lesson, setLesson] = useState<any>(null);
   const [lang, setLang] = useState<'ar' | 'en' | 'fr'>('ar');
   useEffect(() => {
     const l = new URLSearchParams(window.location.search).get('lang');
@@ -28,12 +30,17 @@ export default function FreeArticlePage() {
     if (!slug) return;
     let alive = true;
     fetch(`/api/free?slug=${encodeURIComponent(slug)}&lang=${lang}`, { cache: 'no-store' })
-      .then(async (r) => { const j = await r.json().catch(() => null); if (alive) setItem(r.ok && j?.ok ? j.item : 'missing'); })
+      .then(async (r) => {
+        const j = await r.json().catch(() => null);
+        if (!alive) return;
+        if (r.ok && j?.ok && j.item?.kind === 'lesson') { setLesson(j.item); setItem('lesson'); return; }
+        setItem(r.ok && j?.ok ? j.item : 'missing');
+      })
       .catch(() => alive && setItem('missing'));
     return () => { alive = false; };
   }, [slug, lang]);
 
-  const served = item && item !== 'missing' ? item.served_lang : 'ar';
+  const served = item && typeof item === 'object' ? item.served_lang : 'ar';
   const dir = served === 'ar' ? 'rtl' : 'ltr';
   return (
     <main dir={dir} lang={served} style={{ minHeight: '100vh', background: PAPER, color: INK, fontFamily: 'system-ui, sans-serif', padding: '32px 16px 60px' }}>
@@ -47,7 +54,28 @@ export default function FreeArticlePage() {
           </div>
         )}
 
-        {item && item !== 'missing' && (
+        {item === 'lesson' && lesson && (
+          <>
+            <p style={{ margin: '14px 0 0', fontSize: 13, fontWeight: 800, color: CORAL }}>ركن درس 2 دقيقة · نحو {lesson.minutes} دقيقة</p>
+            <h1 style={{ margin: '10px 0 8px', fontSize: 28, lineHeight: 1.5, color: PLUM }}>{lesson.title}</h1>
+            {lesson.goal && <p style={{ margin: '0 0 14px', fontSize: 16, lineHeight: 1.9, color: PLUM, textAlign: 'justify' }}><b>الهدف:</b> {lesson.goal}</p>}
+            <div style={{ fontSize: 12, color: '#8A7A84', marginBottom: 14 }}>{lesson.published_at ? new Date(lesson.published_at).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }) : ''} · {lesson.rights === 'ours' ? 'محتوانا' : (lesson.source || '')}</div>
+            <FreeListen text={[lesson.title, lesson.goal, ...lesson.paragraphs, lesson.practice].filter(Boolean).join('\n')} lang="ar" heading="استماع إلى الدرس" disclosure="قراءة صوتية بصوت آلي من المتصفح، ومراجعة بشرية. النص المكتوب هو المرجع." />
+            <div style={{ background: '#fff', border: '1px solid #EADBCB', borderRadius: 14, padding: '20px 20px' }}>
+              {lesson.paragraphs.map((p: string, i: number) => (
+                <p key={i} style={{ margin: i === 0 ? 0 : '14px 0 0', fontSize: 17, lineHeight: 2, textAlign: 'justify', direction: 'rtl' }}>{p}</p>
+              ))}
+            </div>
+            {lesson.practice && (
+              <div style={{ marginTop: 16, background: '#FFF6EC', border: '1px solid #EADBCB', borderRadius: 14, padding: '16px 18px' }}>
+                <div style={{ fontWeight: 800, color: PLUM, marginBottom: 6 }}>خطوة عملية خلال 24 ساعة</div>
+                <p style={{ margin: 0, fontSize: 16, lineHeight: 1.9, textAlign: 'justify', direction: 'rtl' }}>{lesson.practice}</p>
+              </div>
+            )}
+          </>
+        )}
+
+        {item && typeof item === 'object' && (
           <>
             {item.available_langs.length > 1 && (
               <nav aria-label="اللغة" style={{ display: 'flex', gap: 8, marginTop: 12 }}>
