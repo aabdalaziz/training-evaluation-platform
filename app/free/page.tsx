@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 type Kind = 'article' | 'lesson' | 'book';
-type Feed = { kind: Kind; slug: string; title: string; subtitle?: string; snippet: string; speak: string; meta: string; published_at: string | null };
+type Feed = { kind: Kind; slug: string; title: string; subtitle?: string; snippet: string; meta: string; published_at: string | null };
 
 const PAPER = '#FBF4EE', PLUM = '#3A1F36', CORAL = '#D4614A', INK = '#2A1626', MUTED = '#6B5A66', FAINT = '#8A7A84';
 const KIND: Record<Kind, { label: string; color: string; bg: string }> = {
@@ -16,37 +16,6 @@ const KIND: Record<Kind, { label: string; color: string; bg: string }> = {
 const PATH_ORDER: Kind[] = ['lesson', 'book', 'article'];
 const READ_KEY = 'athar-free-read';
 const BTN = { background: 'transparent', color: PLUM, border: '1px solid #D9C7B8', borderRadius: 10, padding: '5px 12px', fontWeight: 800, cursor: 'pointer', fontSize: 12, textDecoration: 'none', display: 'inline-block', fontFamily: 'inherit' } as const;
-/* استماع مختصر على البطاقة: يقرأ نص المادة كاملاً، ويستعمل الصوت الذي اختاره القارئ في مكوّن الاستماع */
-let stopActive: (() => void) | null = null;
-function CardListen({ text }: { text: string }) {
-  const [ok, setOk] = useState(false);
-  const [on, setOn] = useState(false);
-  useEffect(() => { setOk(typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'); }, []);
-  if (!ok || !text) return null;
-  const stop = () => { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } setOn(false); if (stopActive === stop) stopActive = null; };
-  const play = () => {
-    stopActive?.();
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    let voice: SpeechSynthesisVoice | undefined;
-    try {
-      const saved = window.localStorage.getItem('athar-voice-ar');
-      voice = saved ? synth.getVoices().find((v) => v.name === saved) : undefined;
-    } catch { /* تخزين غير متاح */ }
-    const parts = text.split(/\n+|(?<=[.!?؟])\s+/).map((x) => x.trim()).filter(Boolean);
-    parts.forEach((part, i) => {
-      const u = new SpeechSynthesisUtterance(part);
-      u.lang = 'ar-SA';
-      if (voice) u.voice = voice;
-      if (i === parts.length - 1) { u.onend = () => { setOn(false); if (stopActive === stop) stopActive = null; }; u.onerror = () => setOn(false); }
-      synth.speak(u);
-    });
-    stopActive = stop;
-    setOn(true);
-  };
-  return <button type="button" onClick={on ? stop : play} aria-pressed={on} style={BTN}>{on ? 'إيقاف' : 'استمع'}</button>;
-}
-
 const snip = (t: string, n = 160) => (t.length > n ? t.slice(0, n).trimEnd() + '…' : t);
 const dateOf = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }) : '');
 
@@ -58,6 +27,8 @@ export default function FreeSpacePage() {
   const [copied, setCopied] = useState<string | null>(null);
   /* تقدّم القارئ: قائمة slugs المقروءة، محفوظة في متصفح الزائر فقط */
   const [read, setRead] = useState<string[]>([]);
+  /* اقتباس الأسبوع: يُخفى إن لم يوجد مقال منشور */
+  const [quoteOk, setQuoteOk] = useState(true);
 
   useEffect(() => { setOrigin(window.location.origin); }, []);
   useEffect(() => {
@@ -74,15 +45,15 @@ export default function FreeSpacePage() {
       if (!a?.ok) { setErr(true); return; }
       const items: Feed[] = [];
       for (const it of (a.items || []) as any[]) {
-        items.push({ kind: 'article', slug: it.slug, title: it.title, snippet: snip((it.body || []).join(' ')), speak: [it.title, ...(it.body || [])].join('\n'), meta: it.rights_label || '', published_at: it.published_at });
+        items.push({ kind: 'article', slug: it.slug, title: it.title, snippet: snip((it.body || []).join(' ')), meta: it.rights_label || '', published_at: it.published_at });
       }
       if (l?.ok && l.items?.[0]) {
         const it = l.items[0];
-        items.push({ kind: 'lesson', slug: it.slug, title: it.title, snippet: it.goal || '', speak: [it.title, it.goal, ...(it.paragraphs || []), it.practice].filter(Boolean).join('\n'), meta: `نحو ${it.minutes} دقيقة`, published_at: it.published_at });
+        items.push({ kind: 'lesson', slug: it.slug, title: it.title, snippet: it.goal || '', meta: `نحو ${it.minutes} دقيقة`, published_at: it.published_at });
       }
       if (b?.ok && b.items?.[0]) {
         const it = b.items[0];
-        items.push({ kind: 'book', slug: it.slug, title: it.title, subtitle: it.author, snippet: snip(it.why || ''), speak: [it.title, it.why, ...(it.points || []), it.takeaway].filter(Boolean).join('\n'), meta: `نحو ${it.minutes} دقائق`, published_at: it.published_at });
+        items.push({ kind: 'book', slug: it.slug, title: it.title, subtitle: it.author, snippet: snip(it.why || ''), meta: `نحو ${it.minutes} دقائق`, published_at: it.published_at });
       }
       items.sort((x, y) => (Date.parse(y.published_at || '') || 0) - (Date.parse(x.published_at || '') || 0));
       setFeed(items);
@@ -118,7 +89,6 @@ export default function FreeSpacePage() {
           <p style={{ margin: 0, color: MUTED, fontSize: 14, lineHeight: 1.8 }}>
             مقالات ودروس وملخصات كتب من فريق أَثَر، تُنشر بعد مراجعة بشرية، ولكل مادة مصدرها وحالة حقوقها.
           </p>
-          <a href="/free/feed" style={{ ...BTN, marginTop: 10 }}>اشترك عبر RSS</a>
         </header>
 
         {err && <p role="alert" style={{ color: '#9A3B2C', fontWeight: 700 }}>تعذّر تحميل المحتوى الآن، حاول لاحقاً.</p>}
@@ -132,6 +102,18 @@ export default function FreeSpacePage() {
             </div>
             <span style={{ fontSize: 12, color: FAINT }}>يُحفظ تقدّمك في هذا المتصفح فقط</span>
           </div>
+        )}
+
+        {quoteOk && (
+          <section aria-label="اقتباس من أحدث مقال" style={{ background: '#fff', border: '1px solid #EADBCB', borderRadius: 14, padding: 12, marginBottom: 14 }}>
+            <div style={{ fontWeight: 900, color: PLUM, fontSize: 15, marginBottom: 8 }}>اقتباس من أحدث مقال</div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/api/free/quote" alt="بطاقة اقتباس من أحدث مقال منشور في المساحة الحرة" onError={() => setQuoteOk(false)} style={{ width: '100%', height: 'auto', borderRadius: 10, display: 'block' }} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+              <a href="/api/free/quote" download="athar-quote.svg" style={BTN}>تحميل البطاقة</a>
+              <a href={`https://wa.me/?text=${encodeURIComponent('اقتباس من المساحة الحرة — أَثَر: https://athar-portal.com/free')}`} target="_blank" rel="noopener noreferrer" style={BTN}>مشاركة عبر واتساب</a>
+            </div>
+          </section>
         )}
 
         {path.length > 0 && (
@@ -174,7 +156,6 @@ export default function FreeSpacePage() {
                   <button type="button" onClick={() => toggleRead(it.slug)} aria-pressed={isRead} style={{ ...BTN, ...(isRead ? { background: '#E6F3EF', color: '#2E7D6B', borderColor: '#BFE0D6' } : {}) }}>
                     {isRead ? '✓ قرأتها' : 'وضع علامة قرأتها'}
                   </button>
-                  <CardListen text={it.speak} />
                   <button type="button" onClick={() => void copyLink(it.slug)} style={BTN}>{copied === it.slug ? 'تم نسخ الرابط ✓' : 'نسخ الرابط'}</button>
                   <a href={`https://wa.me/?text=${encodeURIComponent(`${it.title}${origin ? ` — ${urlOf(it.slug)}` : ''}`)}`} target="_blank" rel="noopener noreferrer" style={BTN}>مشاركة عبر واتساب</a>
                 </div>
