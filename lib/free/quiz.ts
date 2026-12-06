@@ -54,6 +54,6 @@ export function gradeQuiz(data: unknown, answers: unknown):
   if (!Array.isArray(answers) || answers.length !== QUIZ_QUESTIONS) return { ok: false, error: 'bad_answers' };
   const picks = answers.map((a) => Number(a));
   if (picks.some((a) => !Number.isInteger(a) || a < 0 || a >= QUIZ_OPTIONS)) return { ok: false, error: 'bad_answers' };
-  const results = qs.map((x: any, i: number) => ({ correct: picks[i] === Number(x.answer), answer: Number(x.answer), explanation: String(x.explanation) }));
+  const results: { correct: boolean; answer: number; explanation: string }[] = qs.map((x: any, i: number) => ({ correct: picks[i] === Number(x.answer), answer: Number(x.answer), explanation: String(x.explanation) }));
   return { ok: true, score: results.filter((r) => r.correct).length, results };
 }
