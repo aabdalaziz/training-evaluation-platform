@@ -18,6 +18,7 @@ import {
 } from '../../../lib/free/content';
 import { validateLesson, publicLesson } from '../../../lib/free/lesson';
 import { validateBook, publicBook } from '../../../lib/free/book';
+import { validateQuiz } from '../../../lib/free/quiz';
 
 export const runtime = 'nodejs'; export const dynamic = 'force-dynamic'; export const maxDuration = 15;
 const bad = (error: string, status = 400, extra: Record<string, unknown> = {}) => NextResponse.json({ ok: false, error, ...extra }, { status });
@@ -46,7 +47,15 @@ async function ctx(req: Request) {
 const COLS = 'id, kind, slug, title_ar, body_ar, rights, source_ar, goal_ar, practice_ar, book_data, status, author_id, reviewer_id, return_note, published_at, created_at, updated_at, '
   + 'title_en, body_en, source_en, tr_en_status, tr_en_translator_id, tr_en_reviewer_id, '
   + 'title_fr, body_fr, source_fr, tr_fr_status, tr_fr_translator_id, tr_fr_reviewer_id, '
-  + 'audio_ar_status, audio_ar_reviewer_id, audio_en_status, audio_en_reviewer_id, audio_fr_status, audio_fr_reviewer_id';
+  + 'audio_ar_status, audio_ar_reviewer_id, audio_en_status, audio_en_reviewer_id, audio_fr_status, audio_fr_reviewer_id, quiz_data';
+
+/* P86-F: الاختبار اختياري. غير مُرسَل = لا تغيير، null = حذف، وغير ذلك يُتحقق منه */
+function quizInput(b: any): { ok: true; value: any } | { ok: false; errors: string[] } {
+  if (b?.quiz === undefined) return { ok: true, value: undefined };
+  if (b.quiz === null) return { ok: true, value: null };
+  const v = validateQuiz(b.quiz);
+  return v.ok ? { ok: true, value: v.value } : { ok: false, errors: v.errors };
+}
 const langOf = (u: URL): PublicLang => { const l = u.searchParams.get('lang') || 'ar'; return l === 'ar' || isTrLang(l) ? (l as PublicLang) : 'ar'; };
 
 export async function GET(req: Request) {
@@ -103,7 +112,7 @@ export async function GET(req: Request) {
     if (!STAFF.includes(c.role)) return bad('forbidden', 403);
     const { data } = await c.db.from('free_content_items').select(COLS).order('updated_at', { ascending: false }).limit(200);
     const items = ((data || []) as any[]).map((r) => ({
-      id: r.id, slug: r.slug, kind: r.kind || 'article', goal: r.goal_ar || null, practice: r.practice_ar || null, book: r.book_data || null,
+      id: r.id, slug: r.slug, kind: r.kind || 'article', goal: r.goal_ar || null, practice: r.practice_ar || null, book: r.book_data || null, quiz: r.quiz_data || null,
       title: r.title_ar, body: r.body_ar, rights: r.rights, source: r.source_ar, status: r.status as FreeStatus,
       return_note: r.return_note, published_at: r.published_at, updated_at: r.updated_at,
       translations: {
@@ -197,6 +206,8 @@ export async function POST(req: Request) {
   if (action === 'create') {
     const t = transition(null, 'create', c.userId, isWriter);
     if (!t.ok) return bad(t.error, 403);
+    const qz0 = quizInput(b);
+    if (!qz0.ok) return bad('invalid', 422, { errors: qz0.errors });
     if (String(b?.kind || 'article') === 'book') {
       const bv = validateBook(b);
       if (!bv.ok) return bad('invalid', 422, { errors: bv.errors });
@@ -204,6 +215,7 @@ export async function POST(req: Request) {
       const { data: bd, error: be } = await c.db.from('free_content_items').insert({
         kind: 'book', slug: bslug, title_ar: bv.value.title, book_data: bv.value.data, body_ar: bv.value.body,
         rights: bv.value.rights, source_ar: bv.value.source, status: 'draft', author_id: c.userId,
+        ...(qz0.value !== undefined ? { quiz_data: qz0.value } : {}),
       }).select('id, slug').single();
       if (be) return bad(be.message, 500);
       return NextResponse.json({ ok: true, id: (bd as any).id, slug: (bd as any).slug, status: 'draft', kind: 'book' }, { headers: NO });
@@ -215,6 +227,7 @@ export async function POST(req: Request) {
       const { data: ld, error: le } = await c.db.from('free_content_items').insert({
         kind: 'lesson', slug: lslug, title_ar: lv.value.title, goal_ar: lv.value.goal, body_ar: lv.value.body, practice_ar: lv.value.practice,
         rights: lv.value.rights, source_ar: lv.value.source, status: 'draft', author_id: c.userId,
+        ...(qz0.value !== undefined ? { quiz_data: qz0.value } : {}),
       }).select('id, slug').single();
       if (le) return bad(le.message, 500);
       return NextResponse.json({ ok: true, id: (ld as any).id, slug: (ld as any).slug, status: 'draft', kind: 'lesson' }, { headers: NO });
@@ -225,6 +238,7 @@ export async function POST(req: Request) {
     const { data, error } = await c.db.from('free_content_items').insert({
       kind: 'article', slug, title_ar: v.value.title, body_ar: v.value.body, rights: v.value.rights, source_ar: v.value.source,
       status: 'draft', author_id: c.userId,
+      ...(qz0.value !== undefined ? { quiz_data: qz0.value } : {}),
     }).select('id, slug').single();
     if (error) return bad(error.message, 500);
     return NextResponse.json({ ok: true, id: (data as any).id, slug: (data as any).slug, status: 'draft' }, { headers: NO });
@@ -242,6 +256,9 @@ export async function POST(req: Request) {
   const now = new Date().toISOString();
   const patch: Record<string, unknown> = { status: t.to, updated_at: now };
   if (action === 'update') {
+    const qz = quizInput(b);
+    if (!qz.ok) return bad('invalid', 422, { errors: qz.errors });
+    if (qz.value !== undefined) patch.quiz_data = qz.value;
     if (cur.kind === 'lesson') {
       const lv = validateLesson({ title: b?.title ?? cur.title_ar, goal: b?.goal ?? cur.goal_ar, body: b?.body ?? cur.body_ar, practice: b?.practice ?? cur.practice_ar, rights: b?.rights ?? cur.rights, source: b?.source ?? cur.source_ar });
       if (!lv.ok) return bad('invalid', 422, { errors: lv.errors });
