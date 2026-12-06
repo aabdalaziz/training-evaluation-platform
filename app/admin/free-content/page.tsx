@@ -6,11 +6,12 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '../../../lib/supabase/client';
 import PortalAdminTabs from '../../components/PortalAdminTabs';
 import { RIGHTS, RIGHTS_AR, STATUS_AR, TITLE_MAX, BODY_MAX, SOURCE_MAX, RETURN_MIN, type Rights, type FreeStatus } from '../../../lib/free/content';
+import { QUIZ_Q_MAX, QUIZ_OPT_MAX, QUIZ_EXPL_MAX } from '../../../lib/free/quiz';
 import { wordCount, LESSON_TITLE_MAX, LESSON_GOAL_MAX, LESSON_WORDS_MIN, LESSON_WORDS_MAX, LESSON_PRACTICE_MAX, LESSON_SOURCE_MAX } from '../../../lib/free/lesson';
 import { BOOK_TITLE_MAX, BOOK_AUTHOR_MAX, BOOK_PUBLISHER_MAX, BOOK_YEAR_MIN, BOOK_YEAR_MAX, BOOK_WHY_MIN, BOOK_WHY_MAX, BOOK_POINTS_MIN, BOOK_POINTS_MAX, BOOK_POINT_MIN, BOOK_POINT_MAX, BOOK_TAKEAWAY_MAX, BOOK_FOR_MAX, BOOK_TOTAL_MIN, BOOK_TOTAL_MAX, BOOK_SOURCE_MAX } from '../../../lib/free/book';
 
 type TrInfo = { title: string | null; body: string | null; source: string | null; status: 'none' | 'draft' | 'approved'; mine: boolean; reviewed_by_me: boolean };
-type Row = { kind?: 'article' | 'lesson' | 'book'; goal?: string | null; practice?: string | null; book?: { author: string; publisher: string | null; year: number | null; why: string; points: string[]; takeaway: string; for_whom: string } | null; id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean; translations: { en: TrInfo; fr: TrInfo }; audio: Record<'ar' | 'en' | 'fr', { status: 'none' | 'approved'; approved_by_me: boolean }> };
+type Row = { kind?: 'article' | 'lesson' | 'book'; goal?: string | null; practice?: string | null; book?: { author: string; publisher: string | null; year: number | null; why: string; points: string[]; takeaway: string; for_whom: string } | null; id: string; slug: string; title: string; body: string; rights: Rights; source: string; status: FreeStatus; return_note: string | null; quiz?: QuizShape; published_at: string | null; updated_at: string; mine: boolean; reviewed_by_me: boolean; translations: { en: TrInfo; fr: TrInfo }; audio: Record<'ar' | 'en' | 'fr', { status: 'none' | 'approved'; approved_by_me: boolean }> };
 const TR_LABEL: Record<TrInfo['status'], string> = { none: 'لا توجد ترجمة', draft: 'مسودة بانتظار مراجعة مستقلة', approved: 'معتمدة للعرض' };
 const LANG_NAME: Record<'en' | 'fr', string> = { en: 'الإنجليزية', fr: 'الفرنسية' };
 const CORAL = '#D4614A', PLUM = '#3A1F36';
@@ -23,6 +24,41 @@ const ERR: Record<string, string> = {
   return_note_required: `اكتب سبب الإرجاع (${RETURN_MIN} أحرف على الأقل).`, not_published: 'هذا الإجراء يتطلب مقالاً منشوراً.', state_changed: 'تغيّرت حالة المقال منذ فتحت الصفحة. حدّث الصفحة.',
   publish_guard: 'رُفض النشر: يلزم مراجع غير الكاتب.', text_not_approved: 'يلزم اعتماد الترجمة أولاً.', already_approved: 'القراءة معتمدة بالفعل.', author_self_approval: 'الكاتب لا يعتمد قراءته. يعتمدها مراجع آخر.', audio_guard: 'رُفض الاعتماد: يلزم مراجع.', sign_in: 'سجّل الدخول أولاً.',
 };
+
+type QuizShape = { questions: { q: string; options: string[]; answer: number; explanation: string }[] } | null | undefined;
+type QuizQ = { q: string; options: string[]; answer: number; explanation: string };
+const blankQ = (): QuizQ => ({ q: '', options: ['', '', ''], answer: 0, explanation: '' });
+
+/* P86-F: محرّر الاختبار القصير — ثلاثة أسئلة، لكل سؤال ثلاثة خيارات، إجابة صحيحة واحدة، وشرح */
+function QuizEditor({ uid, initial, busy, onSave }: { uid: string; initial: QuizShape; busy: boolean; onSave: (quiz: { questions: QuizQ[] }) => void }) {
+  const saved = Boolean(initial?.questions?.length === 3);
+  const [qs, setQs] = useState<QuizQ[]>(() => (saved ? (initial as any).questions.map((x: QuizQ) => ({ ...x, options: [...x.options] })) : [blankQ(), blankQ(), blankQ()]));
+  const set = (i: number, patch: Partial<QuizQ>) => setQs((prev) => prev.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  return (
+    <details style={{ marginTop: 10 }}>
+      <summary style={{ cursor: 'pointer', color: PLUM, fontWeight: 800, fontSize: 14 }}>الاختبار القصير {saved ? '(محفوظ)' : '(لم يُكتب بعد)'}</summary>
+      <div style={{ display: 'grid', gap: 12, marginTop: 10 }}>
+        {qs.map((x, i) => (
+          <div key={i} style={{ border: '1px solid #EADBCB', borderRadius: 10, padding: 10, display: 'grid', gap: 6 }}>
+            <b style={{ fontSize: 13 }}>السؤال {i + 1}</b>
+            <input value={x.q} maxLength={QUIZ_Q_MAX} placeholder="نص السؤال" onChange={(e) => set(i, { q: e.target.value })} style={input} />
+            {x.options.map((o, k) => (
+              <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <input type="radio" name={`quiz-${uid}-${i}`} checked={x.answer === k} onChange={() => set(i, { answer: k })} aria-label={`الإجابة الصحيحة: الخيار ${k + 1}`} />
+                <input value={o} maxLength={QUIZ_OPT_MAX} placeholder={`الخيار ${k + 1}`} onChange={(e) => set(i, { options: x.options.map((y, m) => (m === k ? e.target.value : y)) })} style={{ ...input, flex: 1 }} />
+              </label>
+            ))}
+            <textarea value={x.explanation} maxLength={QUIZ_EXPL_MAX} placeholder="شرح الإجابة الصحيحة" onChange={(e) => set(i, { explanation: e.target.value })} style={{ ...input, minHeight: 56 }} />
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" disabled={busy} onClick={() => onSave({ questions: qs })} style={btn(true)}>حفظ الاختبار</button>
+          <span style={{ fontSize: 12, color: '#8A7A84' }}>حدّد الإجابة الصحيحة بالدائرة. يُحفظ مع المسودة، ويظهر للقارئ بعد نشر المادة.</span>
+        </div>
+      </div>
+    </details>
+  );
+}
 
 export default function FreeContentAdminPage() {
   const router = useRouter();
@@ -353,6 +389,9 @@ export default function FreeContentAdminPage() {
                       </div>
                     )}
 
+                    {r.status === 'draft' && r.mine && (
+                      <QuizEditor key={r.updated_at} uid={r.id} initial={r.quiz} busy={busy} onSave={(quiz) => void call({ action: 'update', id: r.id, quiz }, 'حُفظ الاختبار القصير.')} />
+                    )}
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10, alignItems: 'center' }}>
                       {r.status === 'draft' && r.mine && <button type="button" disabled={busy} onClick={() => void call({ action: 'submit', id: r.id }, 'أُرسلت للمراجعة.')} style={btn(true)}>إرسال للمراجعة</button>}
                       {r.status === 'review' && !r.mine && (
