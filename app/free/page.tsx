@@ -5,13 +5,17 @@ import Link from 'next/link';
 
 type Item = { slug: string; title: string; body: string[]; rights_label: string; source: string; published_at: string | null };
 type LessonItem = { slug: string; title: string; goal: string; minutes: number; published_at: string | null };
+type BookItem = { slug: string; title: string; author: string; why: string; minutes: number; published_at: string | null };
 const PAPER = '#FBF4EE', PLUM = '#3A1F36', CORAL = '#D4614A', INK = '#2A1626';
+const snip = (t: string, n = 180) => (t.length > n ? t.slice(0, n).trimEnd() + '…' : t);
 
 export default function FreeSpacePage() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState(false);
   /* P86-د: أحدث درس منشور (يظهر القسم فقط إن وُجد) */
   const [lesson, setLesson] = useState<LessonItem | null>(null);
+  /* P86-هـ: أحدث ملخص كتاب منشور (يظهر القسم فقط إن وُجد) */
+  const [book, setBook] = useState<BookItem | null>(null);
   useEffect(() => {
     fetch('/api/free?list=1', { cache: 'no-store' })
       .then((r) => r.json())
@@ -20,6 +24,10 @@ export default function FreeSpacePage() {
     fetch('/api/free?list=1&kind=lesson', { cache: 'no-store' })
       .then((r) => r.json())
       .then((j) => { if (j?.ok && Array.isArray(j.items) && j.items.length) setLesson(j.items[0]); })
+      .catch(() => {});
+    fetch('/api/free?list=1&kind=book', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => { if (j?.ok && Array.isArray(j.items) && j.items.length) setBook(j.items[0]); })
       .catch(() => {});
   }, []);
 
@@ -39,6 +47,15 @@ export default function FreeSpacePage() {
             <div style={{ color: CORAL, fontWeight: 800, fontSize: 13 }}>ركن درس 2 دقيقة · نحو {lesson.minutes} دقيقة</div>
             <Link href={`/free/${lesson.slug}`} style={{ display: 'block', marginTop: 6, color: PLUM, fontWeight: 900, fontSize: 19, textDecoration: 'none' }}>{lesson.title}</Link>
             {lesson.goal && <p style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.8, color: '#6B5A66', textAlign: 'justify' }}>{lesson.goal}</p>}
+          </section>
+        )}
+
+        {book && (
+          <section aria-label="ملخص كتاب" style={{ background: '#fff', border: '1px solid #EADBCB', borderInlineStart: `5px solid ${CORAL}`, borderRadius: 14, padding: '16px 18px', marginBottom: 16 }}>
+            <div style={{ color: CORAL, fontWeight: 800, fontSize: 13 }}>ملخص كتاب · نحو {book.minutes} دقائق</div>
+            <Link href={`/free/${book.slug}`} style={{ display: 'block', marginTop: 6, color: PLUM, fontWeight: 900, fontSize: 19, textDecoration: 'none' }}>{book.title}</Link>
+            <div style={{ marginTop: 4, fontSize: 13, color: '#6B5A66' }}>{book.author}</div>
+            <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.8, color: '#6B5A66', textAlign: 'justify' }}>{snip(book.why)}</p>
           </section>
         )}
 
