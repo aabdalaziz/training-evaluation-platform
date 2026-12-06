@@ -14,9 +14,22 @@ const KIND: Record<Feed['kind'], { label: string; color: string; bg: string }> =
 const snip = (t: string, n = 160) => (t.length > n ? t.slice(0, n).trimEnd() + '…' : t);
 const dateOf = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('ar-SA-u-nu-latn-ca-gregory', { dateStyle: 'medium', timeZone: 'Asia/Riyadh' }) : '');
 
+const BTN = { background: 'transparent', color: PLUM, border: '1px solid #D9C7B8', borderRadius: 10, padding: '5px 12px', fontWeight: 800, cursor: 'pointer', fontSize: 12, textDecoration: 'none', display: 'inline-block', fontFamily: 'inherit' } as const;
+
 export default function FreeSpacePage() {
   const [feed, setFeed] = useState<Feed[] | null>(null);
   const [err, setErr] = useState(false);
+  /* مشاركة: الأصل يُقرأ في المتصفح فقط، ونسخ الرابط يظهر تأكيداً مؤقتاً */
+  const [origin, setOrigin] = useState('');
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => { setOrigin(window.location.origin); }, []);
+  const urlOf = (slug: string) => `${origin}/free/${slug}`;
+  async function copyLink(slug: string) {
+    const u = urlOf(slug);
+    try { await navigator.clipboard.writeText(u); } catch { window.prompt('انسخ الرابط', u); }
+    setCopied(slug);
+    setTimeout(() => setCopied((c) => (c === slug ? null : c)), 2000);
+  }
 
   useEffect(() => {
     let alive = true;
@@ -73,6 +86,10 @@ export default function FreeSpacePage() {
                 {it.subtitle && <div style={{ marginTop: 2, fontSize: 13, color: MUTED }}>{it.subtitle}</div>}
                 {it.snippet && <p style={{ margin: '8px 0 0', fontSize: 14, lineHeight: 1.8, color: MUTED, textAlign: 'justify' }}>{it.snippet}</p>}
                 <div style={{ marginTop: 8, fontSize: 12, color: FAINT }}>{dateOf(it.published_at)}</div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={() => void copyLink(it.slug)} style={BTN}>{copied === it.slug ? 'تم نسخ الرابط ✓' : 'نسخ الرابط'}</button>
+                  <a href={`https://wa.me/?text=${encodeURIComponent(`${it.title}${origin ? ` — ${urlOf(it.slug)}` : ''}`)}`} target="_blank" rel="noopener noreferrer" style={BTN}>مشاركة عبر واتساب</a>
+                </div>
               </li>
             );
           })}
